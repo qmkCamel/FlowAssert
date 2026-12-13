@@ -98,8 +98,12 @@ let frameRequestInFlight = false
 let frameFailureCount = 0
 let framePollingDegraded = false
 let framePollingSessionId = null
+let displayedFrameSessionId = null
 let frameImmediateRequested = false
 let stateTimer = null
+// pagehide can precede visibilitychange. A streaming revision may arrive
+// between the two events or while the document is in the back/forward cache.
+let pageHidden = false
 let mediaAbort = null
 let mediaTransport = null
 let mediaRendered = false
@@ -610,7 +614,7 @@ function render(next) {
   elements.phone.classList.toggle('streaming', streaming || retainedFrame)
   elements.phone.closest('.stage').classList.toggle('streaming', streaming || retainedFrame)
   elements.empty.hidden = streaming || retainedFrame
-  if (streaming) {
+  if (streaming && !mediaSuspended()) {
     manageMedia(next.media)
     if (!mediaRendered || next.media?.phase === 'fallback' || next.media?.transport === 'appium-screenshot') {
       const frameInterval = next.media?.transport !== 'appium-screenshot' && next.media?.phase !== 'fallback'
@@ -625,7 +629,7 @@ function render(next) {
       clearTimeout(frameTimer)
       frameTimer = null
     }
-  } else {
+  } else if (!streaming) {
     stopMedia(false)
     clearTimeout(frameTimer)
     frameTimer = null
@@ -806,8 +810,12 @@ function updateControls() {
   for (const button of elements.actions) button.disabled = !streaming || operationInFlight || Boolean(state?.runOwner)
 }
 
+function mediaSuspended() {
+  return pageHidden || document.hidden
+}
+
 function scheduleFrames(interval, immediate = false) {
-  if (mediaRendered || state?.lifecycle !== 'streaming') return
+  if (mediaSuspended() || mediaRendered || state?.lifecycle !== 'streaming') return
   if (immediate) {
     frameImmediateRequested = true
     clearTimeout(frameTimer)
@@ -825,7 +833,7 @@ function scheduleFrames(interval, immediate = false) {
 }
 
 async function refreshFrame(trackFailure = true, cached = false) {
-  if (frameRequestInFlight) return false
+  if (mediaSuspended() || frameRequestInFlight) return false
   frameRequestInFlight = true
   const requestedSession = state?.sessionId
   try {
@@ -852,6 +860,7 @@ async function refreshFrame(trackFailure = true, cached = false) {
       URL.revokeObjectURL(objectUrl)
     }
     if (requestedSession !== state?.sessionId) return false
+    displayedFrameSessionId = requestedSession
     showPollingFrame()
     if (stale) {
       if (trackFailure) recordFramePollingFailure()
@@ -917,12 +926,17 @@ async function startAndroidMedia() {
     resumePolling('decoder-unsupported')
     return
   }
+  // Own the pending capability check too, so teardown cancels a late start.
+  mediaTransport = 'scrcpy-h264'
+  mediaAbort = new AbortController()
+  const signal = mediaAbort.signal
   let baseline
   try {
     baseline = await VideoDecoder.isConfigSupported({ codec: 'avc1.42E01E', optimizeForLatency: true })
   } catch {
     baseline = { supported: false }
   }
+  if (signal.aborted) return
   if (!baseline.supported) {
     localMediaFailure = 'decoder unsupported'
     localMediaFailureSession = state?.sessionId || null
@@ -931,11 +945,8 @@ async function startAndroidMedia() {
     return
   }
 
-  mediaTransport = 'scrcpy-h264'
   mediaRendered = false
   resetMediaMetrics('scrcpy-h264')
-  mediaAbort = new AbortController()
-  const signal = mediaAbort.signal
   let generation = null
   let decoderConfigured = false
   let codec = 'avc1.42E01E'
@@ -948,12 +959,14 @@ async function startAndroidMedia() {
 
   try {
     const response = await fetch('/api/media/stream', { cache: 'no-store', signal })
+    if (signal.aborted) return
     generation = response.headers.get('x-mobile-mirror-generation')
     if (!response.ok || !response.body || !generation) throw new Error('media stream unavailable')
     failureReason = 'stream-read-failed'
     videoDecoder = new VideoDecoder({
       output: (frame) => {
         try {
+          if (signal.aborted) return
           const width = frame.displayWidth || frame.codedWidth || frame.width
           const height = frame.displayHeight || frame.codedHeight || frame.height
           if (width > 0 && height > 0) {
@@ -985,6 +998,7 @@ async function startAndroidMedia() {
         }
       },
       error: () => {
+        if (signal.aborted) return
         void reportMediaFailure(generation, 'decoder-failed')
         resumePolling('decoder-failed')
       },
@@ -994,7 +1008,7 @@ async function startAndroidMedia() {
     try {
       while (!signal.aborted) {
         const { done, value } = await reader.read()
-        if (done) break
+        if (signal.aborted || done) break
         buffer = appendBytes(buffer, value)
         while (buffer.byteLength >= 36) {
           const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength)
@@ -1031,9 +1045,10 @@ async function startAndroidMedia() {
             }
             codec = metadata.codec
             const support = await VideoDecoder.isConfigSupported({ codec, optimizeForLatency: true })
+            if (signal.aborted) return
             if (!support.supported) {
               await reportMediaFailure(generation, 'decoder-unsupported')
-              resumePolling('decoder-unsupported')
+              if (!signal.aborted) resumePolling('decoder-unsupported')
               return
             }
             videoDecoder.configure({ codec, optimizeForLatency: true })
@@ -1086,7 +1101,7 @@ async function startAndroidMedia() {
   } catch {
     if (!signal.aborted) {
       await reportMediaFailure(generation, 'decoder-failed')
-      resumePolling(failureReason)
+      if (!signal.aborted) resumePolling(failureReason)
     }
   }
 }
@@ -1374,11 +1389,28 @@ function expiresIn(value) {
   return t(seconds === 0 ? 'assistant.expiry.expired' : 'assistant.expiry.seconds', { seconds })
 }
 
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) stopMedia(true)
-  else if (state?.lifecycle === 'streaming') manageMedia(state.media)
+function updateMediaVisibility() {
+  if (mediaSuspended()) {
+    clearTimeout(frameTimer)
+    frameTimer = null
+    stopMedia(!pageHidden)
+  } else if (state) {
+    mediaRendered = false
+    if (state.lifecycle === 'streaming' && displayedFrameSessionId === state.sessionId && elements.frame.naturalWidth) showPollingFrame()
+    render(state)
+  }
+}
+
+document.addEventListener('visibilitychange', updateMediaVisibility)
+window.addEventListener('pagehide', () => {
+  pageHidden = true
+  updateMediaVisibility()
 })
-window.addEventListener('pagehide', () => stopMedia(false))
+window.addEventListener('pageshow', () => {
+  if (!pageHidden) return
+  pageHidden = false
+  updateMediaVisibility()
+})
 window.addEventListener('beforeunload', (event) => { if (!event.defaultPrevented) stopMedia(false) })
 
 updatePreviewLayout()

@@ -734,13 +734,77 @@ test('renders iOS MJPEG, keeps the slow-start controls interactive, and restores
   expect(replay.width).toBeGreaterThan(0); expect(replay.height).toBeGreaterThan(0); expect(replay.audioTracks).toBe(0)
 })
 
-test('tears down a stalled media subscription when the page is hidden or unloaded', async ({ page }) => {
+test('keeps media disconnected across state updates until the page is shown again', async ({ page }) => {
   const fake = createMediaService('wda-mjpeg', 100)
   await replaceViewer(page, fake.service)
   await expect(page.locator('#device-mjpeg')).toBeVisible()
   expect(fake.active()).toBe(true)
-  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })))
   await expect.poll(fake.active).toBe(false)
+  // Make the Viewer process a fresh streaming revision after teardown. A momentary
+  // disconnect can otherwise hide a resubscription on the next state poll.
+  fake.rename('Updated while away')
+  await expect(page.locator('#device-name')).toHaveText('Updated while away')
+  await expect(page.locator('#device-mjpeg')).not.toHaveAttribute('src')
+  expect(fake.subscriptions()).toBe(1)
+  const release = fake.holdNextFrame()
+  try {
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+    await expect(page.locator('#meta-media')).toContainText('starting')
+    await expect(page.locator('#device-frame')).toBeVisible()
+    await page.getByTestId('theme-button').click()
+    await expect(page.locator('body')).toHaveClass(/light-stage/)
+  } finally { release() }
+  await expect(page.locator('#device-mjpeg')).toBeVisible()
+  await expect(page.locator('#meta-media')).toContainText('live')
+  expect(fake.subscriptions()).toBe(2)
+  await page.locator('.stage').screenshot({ path: 'artifacts/runtime/viewer-media-resumed.png' })
+})
+
+test('keeps a hidden tab unsubscribed and resumes once on visibility change', async ({ page }) => {
+  const fake = createMediaService('wda-mjpeg', 100)
+  await replaceViewer(page, fake.service)
+  await expect(page.locator('#device-mjpeg')).toBeVisible()
+  const setHidden = (hidden: boolean) => page.evaluate(value => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
+  await setHidden(true)
+  await expect.poll(fake.active).toBe(false)
+  fake.rename('Updated in background')
+  await expect(page.locator('#device-name')).toHaveText('Updated in background')
+  await expect(page.locator('#device-mjpeg')).not.toHaveAttribute('src')
+  expect(fake.subscriptions()).toBe(1)
+  await setHidden(false)
+  await expect.poll(fake.active).toBe(true)
+  await expect(page.locator('#meta-media')).toContainText('live')
+  expect(fake.subscriptions()).toBe(2)
+})
+
+test('cancels a pending Android capability check when the page leaves', async ({ page }) => {
+  await page.addInitScript(() => {
+    class PendingDecoder {
+      static isConfigSupported() {
+        return new Promise(resolve => {
+          document.body.dataset.probing = 'true'
+          window.addEventListener('finish-probe', () => resolve({ supported: true }), { once: true })
+        })
+      }
+    }
+    Object.defineProperty(window, 'VideoDecoder', { configurable: true, value: PendingDecoder })
+    Object.defineProperty(window, 'EncodedVideoChunk', { configurable: true, value: class {} })
+  })
+  const fake = createMediaService('scrcpy-h264')
+  await replaceViewer(page, fake.service)
+  await expect(page.locator('body')).toHaveAttribute('data-probing', 'true')
+  await expect(page.locator('#device-frame')).toBeVisible()
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide'))
+    window.dispatchEvent(new Event('finish-probe'))
+  })
+  fake.rename('Android while away')
+  await expect(page.locator('#device-name')).toHaveText('Android while away')
+  expect(fake.subscriptions()).toBe(0)
 })
 
 test.describe('Viewer preview zoom', () => {
@@ -1259,12 +1323,15 @@ async function captureStableScreenshot(page: Page, path: string, freezeDeviceFra
 
 function createMediaService(transport: Exclude<ViewerMediaTransport, 'appium-screenshot'>, firstFrameDelayMs = 0): {
   service: MirrorService
+  rename: (deviceName: string) => void
+  holdNextFrame: () => () => void
   subscriptions: () => number
   active: () => boolean
   failMedia: () => void
   frameRequests: () => number
 } {
   let subscriptionCount = 0
+  let frameGate: Promise<void> | undefined
   let frameRequestCount = 0
   let active: AbortController | null = null
   let current: MirrorState = {
@@ -1349,7 +1416,7 @@ function createMediaService(transport: Exclude<ViewerMediaTransport, 'appium-scr
           : 'multipart/x-mixed-replace; boundary=mobile-mirror-frame',
         packets: mediaPackets(transport, firstFrameDelayMs, controller.signal, () => {
           current = { ...current, media: { ...current.media, phase: 'live', firstFrameAt: new Date().toISOString(), lastFrameAt: new Date().toISOString(), width: 32, height: 64 }, revision: current.revision + 1 }
-        }),
+        }, frameGate),
         close: async () => {
           controller.abort()
           if (active === controller) active = null
@@ -1361,7 +1428,13 @@ function createMediaService(transport: Exclude<ViewerMediaTransport, 'appium-scr
       return true
     },
   } as unknown as MirrorService
-  return { service, subscriptions: () => subscriptionCount, active: () => active !== null, failMedia, frameRequests: () => frameRequestCount }
+  const rename = (deviceName: string) => { current = { ...current, deviceName, revision: current.revision + 1 } }
+  const holdNextFrame = () => {
+    let release!: () => void
+    frameGate = new Promise<void>(resolve => { release = resolve })
+    return release
+  }
+  return { service, rename, holdNextFrame, subscriptions: () => subscriptionCount, active: () => active !== null, failMedia, frameRequests: () => frameRequestCount }
 }
 
 function createPollingFailureService(): {
@@ -1489,8 +1562,10 @@ async function* mediaPackets(
   delayMs: number,
   signal: AbortSignal,
   onLive: () => void,
+  frameGate?: Promise<void>,
 ): AsyncIterable<ViewerMediaPacket> {
   await abortableDelay(delayMs, signal)
+  if (frameGate) await frameGate
   if (signal.aborted) return
   onLive()
   if (transport === 'scrcpy-h264') {
