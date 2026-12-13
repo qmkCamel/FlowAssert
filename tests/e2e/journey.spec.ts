@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, expect } from '@playwright/test'
@@ -12,6 +12,46 @@ test.beforeEach(async ({ page }) => {
   await viewer.listen(); await viewer.service.start({ provider: 'mock' }); await page.goto(`${viewer.url}/#/cases/new`)
 })
 test.afterEach(async () => { await viewer.close(); await rm(root, { recursive: true, force: true }) })
+
+test('opens a JSON case as a draft, validates and runs it with original source evidence', async ({ page }) => {
+  const demo = await readFile('examples/flows/demo.json', 'utf8')
+  const file = page.locator('#journey-case-file'), status = page.locator('#journey-source [role=status]')
+  const open = page.locator('#journey-open-file'), source = page.locator('#journey-yaml')
+  await page.locator('#journey-source summary').click()
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/api/workbench/authoring/document', async route => { await held; await route.continue() }, { times: 1 })
+  try {
+    await file.setInputFiles('examples/flows/demo.json')
+    await expect(open).toBeDisabled()
+    await expect(status).toContainText('Reading case')
+    await page.locator('#journey-public').check()
+    await expect(page.locator('#journey-public')).toBeChecked()
+  } finally { release() }
+  await expect(status).toContainText('Opened as a new draft')
+  await expect(page.locator('#journey-public')).not.toBeChecked()
+  await expect(page.locator('#journey-name')).toHaveValue('Demo · tap and verify')
+  await expect(source).toHaveValue(demo)
+  await page.locator('#journey-source').screenshot({ path: 'artifacts/runtime/json-cases-2026-12-13/viewer-json.png' })
+  await file.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"steps":') })
+  await expect(status).toContainText('Could not open case')
+  await expect(source).toHaveValue(demo)
+  await expect(open).toBeEnabled()
+  await page.locator('#journey-public').check()
+  await page.locator('#journey-save').click()
+  await expect(page.locator('#journey-validation')).toContainText('Revision saved')
+  await page.locator('#journey-validate').click()
+  await expect(page.locator('#journey-validation')).toContainText('Static validation passed')
+  await page.locator('#journey-consent').check()
+  await page.locator('#journey-run').click()
+  await expect(page.locator('#analysis-summary')).toContainText('Passed', { timeout: 20000 })
+  const run = await viewer.workbench.get(page.url().split('/').at(-1)!)
+  expect(run.yaml).toBe(demo)
+  expect(run.evidence).toContainEqual(expect.objectContaining({ name: 'flow.json', contentType: 'application/json' }))
+  expect(run.steps[3]?.sourceLine).toBe(9)
+  await page.locator('#analysis-steps button[data-step="4"]').click()
+  await expect(page.locator('#analysis-context mark')).toHaveText(/"assertVisible".*1 actions received/)
+})
 
 test('creates a public revision, validates, executes and navigates historical evidence without live media', async ({ page }) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message))

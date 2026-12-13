@@ -1,5 +1,5 @@
+import { parseFlowDocuments } from './flow-source.js'
 import { randomUUID } from 'node:crypto'
-import { parseAllDocuments } from 'yaml'
 import { sha256 } from './content-hash.js'
 import { RepairError, repairPlanSchema, type RepairPlan } from './workbench-repair-contracts.js'
 import { repairRegistration } from './workbench-repair-project.js'
@@ -11,7 +11,7 @@ import type { TestRun } from './workbench-domain.js'
 import type { WorkbenchStore } from './workbench-store.js'
 
 function protectedPlan(yaml: string): unknown {
-  const docs = parseAllDocuments(yaml)
+  const docs = parseFlowDocuments(yaml)
   if (docs.length !== 2 || docs.some(doc => doc.errors.length)) throw new RepairError('repair-dependency-unresolved')
   const steps = docs[1]!.toJS({ maxAliasCount: 0 })
   if (!Array.isArray(steps)) throw new RepairError('repair-dependency-unresolved')

@@ -2,6 +2,7 @@ import { safeReportSummary, type ReportSummary } from './workbench-report-presen
 import { syncBuiltinReferences } from './workbench-builtin-references.js'
 import { loadTestProject, ocrProjectDigest, type ProjectSnapshot } from './workbench-project.js'
 import { closeInOrder } from './lifecycle.js'
+import { flowFormat } from './flow-source.js'
 import { compilePlan, bind, nativeYaml, type ExecutionPlan, type PlanNode, type Condition } from './workbench-plan.js'
 import { WorkbenchVideoArchive, parseVideoRequest, type VideoRequest } from './workbench-video.js'
 import { randomUUID } from 'node:crypto'
@@ -253,7 +254,7 @@ export class WorkbenchService {
       if (options.expectedTarget && (this.mirror.state().sessionId !== options.expectedTarget.sessionId
         || this.mirror.viewerInspectionContext()?.generationToken !== options.expectedTarget.generationToken)) throw new Error('authoring-target-changed')
       device = this.mirror.acquireRun(id, abort.signal, options.repairOwner, options.suiteId)
-      if (device.platform !== flow.parsed.meta.platform) throw new Error('YAML platform does not match the connected device')
+      if (device.platform !== flow.parsed.meta.platform) throw new Error('Flow platform does not match the connected device')
       for (const node of runtimeNodes(plan.nodes)) if (node.kind === 'restart') device.assertRestartSupported(node.header.appId)
       if (plan.header.runtimeGates?.health) device.assertHealthSupported(plan.header.runtimeGates.health.signals)
       const state = this.mirror.state()
@@ -283,7 +284,8 @@ export class WorkbenchService {
         await this.store.save(published); run.referencePublications = publications
       }))
       else await this.store.save(run)
-      run.evidence.push(await this.store.put(id, 'flow.yaml', yaml, 'text/yaml; charset=utf-8'))
+      const format = flowFormat(yaml)
+      run.evidence.push(await this.store.put(id, `flow.${format}`, yaml, format === 'json' ? 'application/json' : 'text/yaml; charset=utf-8'))
       run.evidence.push(await this.store.put(id, 'plan.json', JSON.stringify({yaml,project,params:plan.params}), 'application/json'))
       await this.store.save(run)
       if (this.#closed) throw new Error('Workbench closed during run setup')

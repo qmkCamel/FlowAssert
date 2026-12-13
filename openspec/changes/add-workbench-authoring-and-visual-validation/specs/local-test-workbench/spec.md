@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Native deterministic YAML execution
-工作台 SHALL 使用固定 AppClaw 原生解析器与执行器执行受支持的结构化叶子步骤；统一 YAML 上层允许类型参数、注册子流程、有界控制流和可信注册扩展，环境插值、未知命令或自然语言能力 MUST 在设备动作前拒绝。用例 MUST 包含至少一个明确结构化 UI 断言，末尾 done 不得跳过剩余步骤。
+工作台 SHALL 使用固定 AppClaw 原生解析器与执行器执行受支持的结构化叶子步骤；YAML 和 JSON 共用的流程层允许类型参数、注册子流程、有界控制流和可信注册扩展，环境插值、未知命令或自然语言能力 MUST 在设备动作前拒绝。用例 MUST 包含至少一个明确结构化 UI 断言，末尾 done 不得跳过剩余步骤。
 
 显式 recover 包装 SHALL 使用租约内确定性导航步骤和受控候选恢复；默认关闭，不允许任意自然语言步骤，具体权限与预算遵循 bounded-ai-recovery 规格。正常固定步骤不得调用模型。
 
@@ -16,7 +16,7 @@
 - **THEN** 执行动作前明确拒绝，不静默忽略视觉步骤。
 
 ### Requirement: Durable evidence and scoped verdict
-系统 SHALL 保存 YAML、引擎版本、会话信息、步骤时序、原始截图与页面树以及 SHA-256。最终 pass MUST 要求所有步骤与声明断言通过、声明遮挡条件未命中、必需证据提交成功，并显示实际声明的验证范围。未配置业务 verifier 或视觉检查的维度 MUST 保持 not-performed；声明的必需业务验证、视觉验证和清理必须满足，不能用 UI pass 替代。
+系统 SHALL 保存原始 YAML 或 JSON 用例、引擎版本、会话信息、步骤时序、原始截图与页面树以及 SHA-256。最终 pass MUST 要求所有步骤与声明断言通过、声明遮挡条件未命中、必需证据提交成功，并显示实际声明的验证范围。未配置业务 verifier 或视觉检查的维度 MUST 保持 not-performed；声明的必需业务验证、视觉验证和清理必须满足，不能用 UI pass 替代。
 
 实际发生有限 AI 恢复的运行 MUST 保留原 failed step，只有原定断言、声明视觉条件、后续业务验证、清理及证据均通过才标 recovered；recovered 不属于 pass，不能隐藏原定位失败。
 

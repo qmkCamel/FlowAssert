@@ -84,7 +84,7 @@ export function createAnalysis(root, navigate, edit, replaceSelection) {
       const labels = { 'restore-evidence': ['恢复/检查证据', 'Restore/check evidence'], 'check-environment': ['检查设备环境', 'Check environment'], 'confirm-page': ['确认页面状态', 'Confirm page'], 'inspect-locator': ['检查定位条件', 'Inspect locator'], 'check-readiness': ['检查控件就绪状态', 'Check element readiness'], 'verify-business': ['独立验证业务条件', 'Verify business'], 'review-cleanup': ['审查清理状态', 'Review cleanup'], 'review-expectation': ['审查预期而非弱化断言', 'Review expectation without weakening it'], reproduce: ['按原快照复现并留证', 'Reproduce the original snapshot'] }
       for (const check of state.report.plan.checks) section.append(node('p', copy(...(labels[check.id] ?? [check.id, check.id]))))
       const details = node('details'); details.append(node('summary', copy('计划事实和适用限制', 'Plan facts and limitations')), node('pre', JSON.stringify(state.report, null, 2))); section.append(details)
-      if (state.report.followup) section.append(node('p', copy(`原结果：${state.report.plan.projection.reportedVerdict}；复验：${state.report.followup.projection.reportedVerdict}。YAML 修改：${state.report.followup.yamlChanged}；参数修改：${state.report.followup.paramsChanged}。`, `Original: ${state.report.plan.projection.reportedVerdict}; follow-up: ${state.report.followup.projection.reportedVerdict}. YAML changed: ${state.report.followup.yamlChanged}; parameters changed: ${state.report.followup.paramsChanged}.`)))
+      if (state.report.followup) section.append(node('p', copy(`原结果：${state.report.plan.projection.reportedVerdict}；复验：${state.report.followup.projection.reportedVerdict}。源码修改：${state.report.followup.yamlChanged}；参数修改：${state.report.followup.paramsChanged}。`, `Original: ${state.report.plan.projection.reportedVerdict}; follow-up: ${state.report.followup.projection.reportedVerdict}. Source changed: ${state.report.followup.yamlChanged}; parameters changed: ${state.report.followup.paramsChanged}.`)))
     }
     root.append(section)
   }
@@ -218,7 +218,7 @@ export function createAnalysis(root, navigate, edit, replaceSelection) {
         context.prepend(node('p', `${copy('预期 / 定位条件', 'Expected / locator')}: ${reportLabel(selected.kind, locale)} ${selected.target ?? ''}`), node('p', `${copy('实际记录', 'Recorded observation')}: ${reportStepObservation(selected)}`), node('p', `${copy('源码位置', 'Source location')}: ${selected.path ?? '—'} · ${selected.sourceLine ?? '—'}`))
         const source = node('details'), sourceText = node('pre')
         for (const [index, line] of run.yaml.split('\n').entries()) sourceText.append(node(index + 1 === selected.sourceLine ? 'mark' : 'span', `${index + 1}  ${line}`, 'source-line'))
-        source.append(node('summary', copy('冻结的 YAML', 'Frozen YAML')), sourceText); context.append(source)
+        source.append(node('summary', copy('运行时的用例源码', 'Frozen case source')), sourceText); context.append(source)
         if (selected.verification?.diagnostics) { const diagnostics = node('details'); diagnostics.append(node('summary', copy('原始结构诊断', 'Raw structure diagnostics')), node('pre', JSON.stringify(selected.verification.diagnostics, null, 2))); context.append(diagnostics) }
         return loadEvidence(run, selected, token, signal)
       }

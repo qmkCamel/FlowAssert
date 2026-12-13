@@ -14,7 +14,12 @@
 - **AND** 已编辑的下一次流程与之前的运行记录仍然保留
 
 ### Requirement: 受限浏览器 Mock 执行
-Playground SHALL 解析用户编辑的 YAML，支持限定的 launchApp、tap action-card、精确文字 assertVisible/assertNotVisible 和末尾 done。实现 MUST 拒绝不支持的命令、参数、应用标识、自定义标签、别名、重复键和超限输入。每次运行 SHALL 从独立零计数状态开始；同一次运行中的 launchApp MUST NOT 清零。此体验 MUST NOT 连接设备、本机服务、模型服务或执行任意脚本。
+Playground SHALL 解析用户编辑的 YAML 或 JSON，支持限定的 launchApp、tap action-card、精确文字 assertVisible/assertNotVisible 和末尾 done。实现 MUST 拒绝不支持的命令、参数、应用标识、自定义标签、别名、重复键和超限输入。每次运行 SHALL 从独立零计数状态开始；同一次运行中的 launchApp MUST NOT 清零。此体验 MUST NOT 连接设备、本机服务、模型服务或执行任意脚本。
+
+#### Scenario: 切换格式和下载用例
+- **WHEN** 用户粘贴或打开包含 name、platform、可选 Mock appId 和 steps 数组的合法 JSON 用例
+- **THEN** Playground SHALL 自动识别格式，并允许转换为等价的 YAML 或下载当前格式的用例源码
+- **AND** 下载用例和导出模拟运行结果是独立动作，打开无效文件不得覆盖当前编辑内容
 
 #### Scenario: 用户改变断言
 - **WHEN** 一个仅点击一次的流程声明期望 `2 actions received`
@@ -25,7 +30,7 @@ Playground SHALL 解析用户编辑的 YAML，支持限定的 launchApp、tap ac
 运行 SHALL 有动作附近的进度、重复启动保护与取消入口，其他编辑、语言切换和历史查看 MUST 保持可用。运行 SHALL 使用提交时的流程快照。页面 SHALL 在会话内保留最近八次运行，提供步骤回看和带模拟来源的 JSON 导出；无效输入 MUST 保留此前结果。页面刷新 SHALL 清除会话运行记录，语言偏好 MAY 本地保存。
 
 #### Scenario: 无效输入不覆盖旧结果
-- **WHEN** 已有运行结果后用户提交非法 YAML
+- **WHEN** 已有运行结果后用户提交非法 YAML 或 JSON
 - **THEN** 显示可恢复的输入错误，保留旧结果与历史
 
 #### Scenario: 取消执行

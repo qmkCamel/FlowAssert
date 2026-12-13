@@ -1,4 +1,7 @@
-import { parseAllDocuments } from 'yaml';
+import { stringify } from 'yaml';
+import { flowFormat, parseFlowDocuments } from '../src/flow-source.ts';
+
+export { flowFormat };
 
 export class FlowError extends Error {
   constructor(code, details = '') { super(code); this.code = code; this.details = details; }
@@ -12,15 +15,16 @@ export const examples = {
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keysAre = (value, allowed) => object(value) && Object.keys(value).every(key => allowed.includes(key));
 
-export function parseFlow(source) {
+function readFlow(source) {
   if (typeof source !== 'string' || source.length > 12000) throw new FlowError('size');
+  const format = flowFormat(source);
   let values;
   try {
-    const docs = parseAllDocuments(source, { schema: 'core', uniqueKeys: true });
-    if (docs.some(doc => doc.errors.length || doc.warnings.length)) throw new Error('Invalid YAML');
+    const docs = parseFlowDocuments(source);
+    if (docs.some(doc => doc.errors.length || doc.warnings.length)) throw new Error('Invalid source');
     values = docs.map(doc => doc.toJS({ maxAliasCount: 0 }));
-  } catch { throw new FlowError('yaml'); }
-  if (values.length !== 2) throw new FlowError('documents');
+  } catch { throw new FlowError(format); }
+  if (values.length !== 2) throw new FlowError(format === 'json' ? 'jsonShape' : 'documents');
   const [header, steps] = values;
   if (!keysAre(header, ['name', 'platform', 'appId']) || typeof header.name !== 'string' ||
       !header.name.trim() || header.name.length > 80 || !['ios', 'android'].includes(header.platform) ||
@@ -42,7 +46,24 @@ export function parseFlow(source) {
   });
   const doneIndex = normalized.findIndex(step => step.action === 'done');
   if (doneIndex >= 0 && doneIndex !== normalized.length - 1) throw new FlowError('done');
-  return { name: header.name.trim(), platform: header.platform, source, steps: normalized };
+  return { header, steps, normalized, format };
+}
+
+export function parseFlow(source) {
+  const { header, normalized, format } = readFlow(source);
+  return { name: header.name.trim(), platform: header.platform, source, format, steps: normalized };
+}
+
+export function convertFlow(source, target) {
+  const { header, steps, format } = readFlow(source);
+  if (target === format) return source;
+  // Keep one step per line so the examples fit in the editor.
+  const text = target === 'json'
+    ? JSON.stringify(header, null, 2).slice(0, -2) + ',\n  "steps": [\n' +
+      steps.map(step => '    ' + JSON.stringify(step)).join(',\n') + '\n  ]\n}\n'
+    : stringify(header) + '---\n' + stringify(steps);
+  if (text.length > 12000) throw new FlowError('size');
+  return text;
 }
 
 export function snapshot(count) {
@@ -70,7 +91,7 @@ function pause(milliseconds, signal) {
 
 export async function executeFlow(plan, { signal, onStep = () => {}, delay = 480 } = {}) {
   const run = { origin: 'flowassert-browser-mock', scope: 'simulation-not-device-evidence',
-    name: plan.name, platform: plan.platform, source: plan.source,
+    name: plan.name, platform: plan.platform, source: plan.source, format: plan.format,
     startedAt: new Date().toISOString(), status: 'passed', steps: [] };
   let count = 0;
   for (const step of plan.steps) {

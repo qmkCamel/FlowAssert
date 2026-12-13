@@ -36,35 +36,46 @@
         <p class="visual-caption" data-i18n="captureNote">Actual workbench capture · Mock device</p>
       </div>
     </section>
-    <div class="platform-strip wrap"><span data-i18n="builtFor">BUILT FOR YOUR WORKFLOW</span><span>Android & iOS</span><span>YAML</span><span>MCP</span><span>DeepSeek Harness</span><span data-i18n="localFirst">Local first</span></div>
+    <div class="platform-strip wrap"><span data-i18n="builtFor">BUILT FOR YOUR WORKFLOW</span><span>Android & iOS</span><span>YAML / JSON</span><span>MCP</span><span>DeepSeek Harness</span><span data-i18n="localFirst">Local first</span></div>
     <section class="why wrap section" id="why">
       <div class="section-heading"><div><p class="eyebrow" data-i18n="whyEyebrow">FROM ACTION TO ANSWER</p><h2 data-i18n="whyTitle">A green check is just the beginning.</h2></div><p data-i18n="whyBody">The useful part is knowing why—and being able to come back to it.</p></div>
       <div class="principles">
-        <article><span class="number">01 /</span><h3 data-i18n="flowTitle">Write what matters.</h3><p data-i18n="flowBody">Readable YAML for taps, waits, and explicit assertions. Fixed flows run without asking a model at every step.</p><code>tap → assertVisible → done</code></article>
+        <article><span class="number">01 /</span><h3 data-i18n="flowTitle">Write what matters.</h3><p data-i18n="flowBody">Write taps, waits, and assertions in YAML or JSON. Fixed flows run without asking a model at every step.</p><code>tap → assertVisible → done</code></article>
         <article><span class="number">02 /</span><h3 data-i18n="inspectTitle">See the whole story.</h3><p data-i18n="inspectBody">Watch execution. Inspect step screenshots, interface structure, and the expected versus actual result.</p><div class="mini-compare"><span data-i18n="expected">Expected</span><b>2</b><span data-i18n="actual">Actual</span><b>1</b></div></article>
         <article><span class="number">03 /</span><h3 data-i18n="historyTitle">Keep the before and after.</h3><p data-i18n="historyBody">A rerun creates a new record. The original failure stays available, with reviewed reports ready to share.</p><div class="mini-history"><span data-i18n="failed">Failed</span><i aria-hidden="true">→</i><span data-i18n="passed">Passed</span></div></article>
       </div>
     </section>
     <section class="section playground-section" id="playground">
       <div class="wrap">
-        <div class="section-heading"><div><p class="eyebrow">THE PLAYGROUND</p><h2 data-i18n="playTitle">Make a test. Break a test. See the difference.</h2></div><p data-i18n="playBody">Edit the YAML, run it against a browser Mock, and explore each step. Try the failing example to see the mismatch.</p></div>
+        <div class="section-heading"><div><p class="eyebrow">THE PLAYGROUND</p><h2 data-i18n="playTitle">Make a test. Break a test. See the difference.</h2></div><p data-i18n="playBody">Edit YAML or JSON, run it against a browser Mock, and explore each step. Try the failing example to see the mismatch.</p></div>
         <div class="playground-window">
           <div class="playground-toolbar"><div class="playground-brand"><span class="status-dot"></span><strong data-i18n="browserMock">Browser Mock</strong><span class="toolbar-divider">/</span><span id="run-status" class="status" role="status" aria-live="polite">Ready</span></div><div class="run-actions"><button id="cancel-run" class="button subtle" type="button" hidden data-i18n="cancel">Cancel</button><button id="run-flow" class="button primary" type="button" aria-keyshortcuts="Control+Enter Meta+Enter"><span aria-hidden="true">▷</span><span data-i18n="run">Run flow</span></button></div></div>
           <div class="progress-track"><div id="run-progress"></div></div>
           <div class="playground-grid">
             <div class="editor-pane">
-              <div class="pane-title"><span>01 <span data-i18n="editor">FLOW EDITOR</span></span><span class="file-tag">demo.yaml</span></div>
+              <div class="pane-title">
+                <span>01 <span data-i18n="editor">FLOW EDITOR</span></span>
+                <div class="formats" role="group" aria-label="Case format" data-label="format">
+                  <button type="button" data-format="yaml" aria-pressed="true">YAML</button>
+                  <button type="button" data-format="json" aria-pressed="false">JSON</button>
+                </div>
+              </div>
               <div class="examples" role="group" aria-label="Example flows" data-label="examples"><button data-example="pass" aria-pressed="true" data-i18n="examplePass">Passing</button><button data-example="fail" aria-pressed="false" data-i18n="exampleFail">Failing</button><button data-example="double" aria-pressed="false" data-i18n="exampleDouble">Two taps</button></div>
-              <label class="sr-only" for="flow-source" data-i18n="yamlLabel">Edit the YAML flow</label><div class="code-editor"><pre id="line-numbers" aria-hidden="true"></pre><textarea id="flow-source" spellcheck="false" autocapitalize="off" autocomplete="off" maxlength="12000" aria-describedby="syntax-help"></textarea></div>
+              <label class="sr-only" for="flow-source" data-i18n="sourceLabel">Edit the YAML or JSON flow</label><div class="code-editor"><pre id="line-numbers" aria-hidden="true"></pre><textarea id="flow-source" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="syntax-help playground-error"></textarea></div>
+              <p id="playground-error" class="error-message" role="alert" hidden></p>
               <div class="editor-footer"><span id="editor-note" data-i18n="editHint">Change the expected count. Run again.</span><span>⌘ / Ctrl ↵</span></div>
-              <details id="syntax-help"><summary data-i18n="supported">Supported YAML</summary><p data-i18n="syntaxBody">Use two YAML documents: name, platform (ios/android), and the Mock appId; then launchApp, tap (action-card), assertVisible, assertNotVisible, or done. Assertions match the displayed text exactly. Up to 40 steps.</p></details>
+              <div class="case-actions">
+                <input type="file" id="case-file" accept=".json,.yaml,.yml" hidden>
+                <button type="button" class="text-button" id="open-case" data-i18n="openCase">Open case</button>
+                <button type="button" class="text-button" id="download-case" data-i18n="downloadCase">Download case</button>
+              </div>
+              <details id="syntax-help"><summary data-i18n="supported">YAML / JSON syntax</summary><p data-i18n="syntaxBody">JSON uses one object with name, platform, optional appId and a steps array. YAML separates the header and steps with ---.</p></details>
             </div>
             <div class="device-pane"><div class="pane-title"><span>02 <span data-i18n="device">DEVICE PREVIEW</span></span><span class="muted" id="device-platform">iOS</span></div><div class="phone"><div class="phone-island" aria-hidden="true"></div><div class="phone-content"><small>FLOWASSERT / MOCK</small><h3>Hello, harness.</h3><div class="action-card"><span>LIVE SESSION</span><strong id="phone-count">0</strong><span>actions received</span></div><div class="phone-event"><small data-i18n="lastEvent">LAST EVENT</small><span id="phone-event" data-i18n="waiting">Waiting for your flow</span></div><div class="phone-bottom" aria-hidden="true"></div></div></div><p class="device-note" id="snapshot-label" data-i18n="deviceNote">An interactive browser simulation.</p></div>
-            <div class="results-pane"><div class="pane-title"><span>03 <span data-i18n="results">STEP EVIDENCE</span></span><span id="result-badge" class="status">—</span></div><div id="result-empty" class="empty-state"><span aria-hidden="true">⌁</span><h3 data-i18n="emptyTitle">Your first run starts here.</h3><p data-i18n="emptyBody">Run a flow to inspect its steps, assertions, and state snapshots.</p></div><div id="result-content" hidden><p id="result-name"></p><ol id="result-steps" aria-label="Run steps" data-label="stepsLabel"></ol><div id="step-detail" aria-live="polite"></div><div class="result-actions"><button id="rerun" class="text-button" data-i18n="rerun">Load this flow</button><button id="export-result" class="text-button" data-i18n="export">Export JSON ↗</button></div></div></div>
+            <div class="results-pane"><div class="pane-title"><span>03 <span data-i18n="results">STEP EVIDENCE</span></span><span id="result-badge" class="status">—</span></div><div id="result-empty" class="empty-state"><span aria-hidden="true">⌁</span><h3 data-i18n="emptyTitle">Your first run starts here.</h3><p data-i18n="emptyBody">Run a flow to inspect its steps, assertions, and state snapshots.</p></div><div id="result-content" hidden><p id="result-name"></p><ol id="result-steps" aria-label="Run steps" data-label="stepsLabel"></ol><div id="step-detail" aria-live="polite"></div><div class="result-actions"><button id="rerun" class="text-button" data-i18n="rerun">Load this flow</button><button id="export-result" class="text-button" data-i18n="export">Export result JSON ↗</button></div></div></div>
           </div>
           <div class="run-history"><span data-i18n="sessionHistory">SESSION HISTORY</span><div id="history-list"><span class="muted" data-i18n="noHistory">Your runs stay here until you leave this page.</span></div></div>
         </div>
-        <p id="playground-error" class="error-message" role="alert" hidden></p>
         <div class="playground-footnote"><span><i class="scope-dot" aria-hidden="true"></i><span data-i18n="scope">Browser simulation only. No phone or local service is contacted. These are simulated state snapshots, not device evidence.</span></span><span data-i18n="resetNote">Each run starts at zero · Last 8 runs kept in memory</span></div>
       </div>
     </section>

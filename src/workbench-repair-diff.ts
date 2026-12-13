@@ -1,9 +1,9 @@
-import { parseAllDocuments } from 'yaml'
+import { parseFlowDocuments } from './flow-source.js'
 import { stepDigest } from './workbench-tap-facts.js'
 
 function ast(yaml: string): unknown[] {
   if (Buffer.byteLength(yaml) > 64 * 1024) throw new Error('repair-unsafe-diff')
-  const docs = parseAllDocuments(yaml)
+  const docs = parseFlowDocuments(yaml)
   if (docs.length !== 2 || docs.some(doc => doc.errors.length)) throw new Error('repair-unsafe-diff')
   return docs.map(doc => doc.toJS({ maxAliasCount: 0 }))
 }

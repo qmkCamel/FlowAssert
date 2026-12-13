@@ -4,7 +4,7 @@
 
 ## 保存预算、迁移与回滚
 
-用例位于运行根目录的 `cases/`，Viewer 受理位于 `authoring-executions/`，两者不混入普通 run 清理。预算为 1000 个用例、每用例 100 个修订、每页 50 条、请求 80 KiB/YAML 64 KiB、catalog 32 MiB、10000 条保留的变更请求身份。目录中未发布到 head 的修订也占预算；达到预算明确拒绝，不静默截断、驱逐身份或自动删除。磁盘未知/不足沿用 256 MiB 安全余量 fail-closed；坏 catalog 不当成空库覆盖。
+用例位于运行根目录的 `cases/`，Viewer 受理位于 `authoring-executions/`，两者不混入普通 run 清理。预算为 1000 个用例、每用例 100 个修订、每页 50 条、请求 80 KiB、用例源码（YAML 或 JSON）64 KiB、catalog 32 MiB、10000 条保留的变更请求身份。目录中未发布到 head 的修订也占预算；达到预算明确拒绝，不静默截断、驱逐身份或自动删除。磁盘未知/不足沿用 256 MiB 安全余量 fail-closed；坏 catalog 不当成空库覆盖。
 
 高级兼容入口为 `#/legacy`；用例创作没有新增宿主工具，当前工具职责见[产品形态](product-shape.md#agent-与控制面)。回滚前停止运行并正常关闭应用，保留用例/修订、journal、manifest 和引用账本，不通过删除目录绕开旧版本校验。用例创作和报告的兼容探针基于迁移前的特定 `dev` 修订，不能外推任意旧版；具体格式、版本与回滚条件见[兼容边界](https://github.com/qmkCamel/flowassert/blob/main/docs/workbench-compatibility.md)。DSH 安装与验证基线见[安装指南](beta-installation.md)。
 

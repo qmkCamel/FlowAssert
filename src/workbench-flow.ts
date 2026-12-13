@@ -1,4 +1,5 @@
-import { parseAllDocuments, stringify } from 'yaml'
+import { parseFlowDocuments } from './flow-source.js'
+import { stringify } from 'yaml'
 import { validatePublicText } from './semantic-actions.js'
 import type { TextInputMode } from './types.js'
 import { Worker } from 'node:worker_threads'
@@ -14,9 +15,9 @@ export interface WorkbenchFlow { yaml: string; parsed: ParsedFlow; blockers: Ele
 
 export async function parseWorkbenchFlow(yaml: string, block = false, signal?: AbortSignal): Promise<WorkbenchFlow> {
   signal?.throwIfAborted()
-  if (typeof yaml !== 'string' || Buffer.byteLength(yaml) > 64 * 1024 || yaml.includes('${')) throw new Error('YAML must be at most 64 KiB, without environment or secret interpolation')
-  const docs = parseAllDocuments(yaml)
-  if (docs.length !== 2 || docs.some((d) => d.errors.length)) throw new Error('Use a YAML header, --- and a flat step list')
+  if (typeof yaml !== 'string' || Buffer.byteLength(yaml) > 64 * 1024 || yaml.includes('${')) throw new Error('Flow must be at most 64 KiB, without environment or secret interpolation')
+  const docs = parseFlowDocuments(yaml)
+  if (docs.length !== 2 || docs.some((d) => d.errors.length)) throw new Error('Use a YAML header, --- and a flat step list, or a JSON object with a steps array')
   const header: unknown = docs[0]!.toJS({ maxAliasCount: 0 })
   const raw: unknown = docs[1]!.toJS({ maxAliasCount: 0 })
   if (!header || typeof header !== 'object' || Array.isArray(header)) throw new Error('Missing flow header')
@@ -30,7 +31,7 @@ export async function parseWorkbenchFlow(yaml: string, block = false, signal?: A
   const allowed = new Set(['type', 'tap', 'assert', 'assertVisible', 'assertNotVisible', 'assertCount', 'waitUntil', 'waitUntilGone', 'wait', 'swipe'])
   for (const [i, step] of raw.entries()) {
     if (typeof step === 'string') {
-      if (!['launchApp', 'back', 'done'].includes(step)) throw new Error(`Step ${i + 1}: use structured YAML; natural language is disabled`)
+      if (!['launchApp', 'back', 'done'].includes(step)) throw new Error(`Step ${i + 1}: use structured YAML or JSON; natural language is disabled`)
       if (step === 'done' && i !== raw.length - 1) throw new Error('done must be the last step')
     } else if (!step || typeof step !== 'object' || Array.isArray(step) || Object.keys(step).length !== 1 || !allowed.has(Object.keys(step)[0]!)) {
       throw new Error(`Step ${i + 1}: unsupported deterministic step`)
@@ -47,7 +48,7 @@ export async function parseWorkbenchFlow(yaml: string, block = false, signal?: A
     inputModes[i + 1] = mode
     delete value.mode
   }
-  // Keep the source YAML intact for evidence; feed only native fields to AppClaw.
+  // Keep the source intact for evidence; feed only native fields to AppClaw.
   const parsed = await parseNativeFlow(`${stringify({ name: meta.name, platform: meta.platform, appId: meta.appId })}---\n${stringify(raw)}`, signal)
   let assertions = 0
   for (const [i, step] of parsed.steps.entries()) {

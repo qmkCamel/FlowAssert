@@ -1,3 +1,4 @@
+import { flowFormat } from './flow-source.js'
 import { compilePlan } from './workbench-plan.js'
 import { readFile } from 'node:fs/promises'
 import { emptyProject, type ProjectSnapshot } from './workbench-project.js'
@@ -28,12 +29,13 @@ export async function exportAcceptanceProject(yaml: string, params: Record<strin
   let plan
   try { plan = await compilePlan(yaml, emptyProject(), params) }
   catch (error) { throw new Error(`Standalone project requires a valid self-contained flow. Registered hooks/subflows/visual/recovery profiles need the original project: ${error instanceof Error ? error.message : String(error)}`) }
+  const flowPath = `flows/acceptance.${flowFormat(yaml)}`
   return projectTar({
-    'flows/acceptance.yaml': yaml,
-    'mobile-mirror.project.json': JSON.stringify({ flows: { acceptance: 'flows/acceptance.yaml' }, suites: {
+    [flowPath]: yaml,
+    'mobile-mirror.project.json': JSON.stringify({ flows: { acceptance: flowPath }, suites: {
       acceptance: { name: plan.header.name, cases: [{ id: 'acceptance', flow: 'acceptance', params, retries: 0 }] },
     } }, null, 2),
-    'README.md': `# ${plan.header.name.replace(/[\r\n]/g, ' ')}\n\nLocal acceptance project / 本机验收项目\n\n1. Review flows/acceptance.yaml and public parameters before committing. / 提交前审查流程和公开参数。\n2. Install FlowAssert and prepare the ${plan.header.platform} toolchain. Start the Viewer with MOBILE_MIRROR_TEST_PROJECT set to the absolute path of mobile-mirror.project.json.\n3. Connect the intended device, then explicitly run the acceptance suite. The app must already be installed.\n4. Inspect UI, business, visual, cleanup and evidence separately. This project has no independent business verifier.\n\nCLI (attached Viewer): flowassert test suite acceptance --url http://127.0.0.1:<port>\n\n设备准备时间与用例创作时间应分开测量。UI 通过不代表业务持久化已独立验证。\n`,
+    'README.md': `# ${plan.header.name.replace(/[\r\n]/g, ' ')}\n\nLocal acceptance project / 本机验收项目\n\n1. Review ${flowPath} and public parameters before committing. / 提交前审查流程和公开参数。\n2. Install FlowAssert and prepare the ${plan.header.platform} toolchain. Start the Viewer with MOBILE_MIRROR_TEST_PROJECT set to the absolute path of mobile-mirror.project.json.\n3. Connect the intended device, then explicitly run the acceptance suite. The app must already be installed.\n4. Inspect UI, business, visual, cleanup and evidence separately. This project has no independent business verifier.\n\nCLI (attached Viewer): flowassert test suite acceptance --url http://127.0.0.1:<port>\n\n设备准备时间与用例创作时间应分开测量。UI 通过不代表业务持久化已独立验证。\n`,
     '.gitignore': '.env\nartifacts/\nnode_modules/\n',
   })
 }

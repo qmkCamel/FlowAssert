@@ -1,4 +1,4 @@
-import { parseAllDocuments } from 'yaml'
+import { parseFlowDocuments } from './flow-source.js'
 import { repairRegistration } from './workbench-repair-project.js'
 import { LocalTapFailure, tapFactSchema, type SourceStepIdentity, type TapResolution } from './workbench-tap-facts.js'
 import type { ExecutionPlan, PlanNode } from './workbench-plan.js'
@@ -15,7 +15,7 @@ export function recordedTapIndices(plan: ExecutionPlan, run: TestRun, node: Extr
   if (!policy?.enabled || !policy.allowedPlatforms.includes(plan.header.platform) || !policy.allowedAppIds.includes(plan.header.appId)) return new Set()
   const flows = policy.allowedFlows.filter(id => plan.project.flows[id] === plan.yaml && (!run.flowId || run.flowId === id))
   if (flows.length !== 1) return new Set()
-  const docs = parseAllDocuments(plan.yaml), steps = docs[1]!.toJS({ maxAliasCount: 0 }) as unknown[]
+  const docs = parseFlowDocuments(plan.yaml), steps = docs[1]!.toJS({ maxAliasCount: 0 }) as unknown[]
   const paths = new Set(policy.navigation.filter(entry => {
     if (entry.flow !== flows[0]) return false
     const assertion = steps[Number(entry.postconditionPath.split('/')[1]) - 1]

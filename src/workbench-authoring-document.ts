@@ -1,4 +1,5 @@
-import { isMap, isScalar, isSeq, parseAllDocuments } from 'yaml'
+import { flowFormat, parseFlowDocuments } from './flow-source.js'
+import { isMap, isScalar, isSeq, stringify } from 'yaml'
 import { z } from 'zod'
 import { sha256 } from './content-hash.js'
 import { compilePlan } from './workbench-plan.js'
@@ -23,9 +24,9 @@ function editableFields(payload: unknown, prefix = ''): { key: string; value: st
 }
 const inputSchema = z.object({ yaml: yamlText }).strict()
 function documents(yaml: string) {
-  const docs = parseAllDocuments(yaml, { keepSourceTokens: true })
+  const docs = parseFlowDocuments(yaml, { keepSourceTokens: true })
   if (docs.length !== 2 || docs.some(doc => doc.errors.length) || !isMap(docs[0]?.contents) || !isSeq(docs[1]?.contents)) throw new Error('authoring-document-invalid')
-  return { header: docs[0]!, steps: docs[1]!.contents }
+  return { header: docs[0]!, body: docs[1]!, steps: docs[1]!.contents }
 }
 
 /** Cards are a source view. Changes splice only the selected node, never stringify the document. */
@@ -71,6 +72,22 @@ export function appendAuthoringDocument(value: unknown) {
   // Header configuration cannot be silently discarded during append.
   if (!isMap(addition.header.contents) || addition.header.contents.items.some(pair => !['name', 'platform', 'appId'].includes(String(pair.key)))) throw new Error('authoring-handoff-advanced-header')
   if (original.steps.items.some(item => isScalar(item) && item.value === 'done')) throw new Error('authoring-handoff-after-done-source-required')
+  if (flowFormat(input.yaml) === 'json') {
+    // Insert inside the existing array without reformatting earlier steps or the header.
+    const offset = original.steps.range[1] - 1
+    const items: unknown[] = addition.body.toJS({ maxAliasCount: 0 })
+    const insert = items.map(item => JSON.stringify(item)).join(',\n    ')
+    if (!insert) throw new Error('authoring-document-invalid')
+    const yaml = input.yaml.slice(0, offset).trimEnd() + (original.steps.items.length ? ',' : '') +
+      '\n    ' + insert + '\n  ' + input.yaml.slice(offset)
+    inputSchema.parse({ yaml }); documents(yaml)
+    return { yaml }
+  }
+  if (flowFormat(input.addition) === 'json') {
+    const yaml = input.yaml + (input.yaml.endsWith('\n') ? '' : '\n') + stringify(addition.body.toJS({ maxAliasCount: 0 }))
+    inputSchema.parse({ yaml }); documents(yaml)
+    return { yaml }
+  }
   const separators = [...input.addition.matchAll(/^---[ \t]*(?:#.*)?\r?\n/gm)]
   const separator = separators.at(-1)
   const offset = separator ? separator.index + separator[0].length : undefined
@@ -86,9 +103,10 @@ export async function exportAuthoringProject(value: unknown) {
   let plan
   try { plan = await compilePlan(input.yaml, emptyProject(), input.params) }
   catch (error) { throw new Error(`Standalone export unavailable; review syntax and external hook/flow/profile dependencies: ${error instanceof Error ? error.message : String(error)}`) }
+  const flowPath = `flows/acceptance.${flowFormat(input.yaml)}`
   const files = {
-    'flows/acceptance.yaml': input.yaml,
-    'mobile-mirror.project.json': JSON.stringify({ flows: { acceptance: 'flows/acceptance.yaml' }, suites: { acceptance: { name: plan.header.name, cases: [{ id: 'acceptance', flow: 'acceptance', params: input.params, retries: 0 }] } } }, null, 2),
+    [flowPath]: input.yaml,
+    'mobile-mirror.project.json': JSON.stringify({ flows: { acceptance: flowPath }, suites: { acceptance: { name: plan.header.name, cases: [{ id: 'acceptance', flow: 'acceptance', params: input.params, retries: 0 }] } } }, null, 2),
     'README.md': '# Local acceptance project / 本机验收项目\n\nReview flow and public parameters. Prepare the mobile toolchain and install the intended App. Set MOBILE_MIRROR_TEST_PROJECT to mobile-mirror.project.json, connect the intended device, and explicitly run the acceptance suite. UI success does not independently verify business persistence.\n\n审查流程和公开参数，准备设备与 App；显式连接并运行 acceptance 套件。UI 通过不代表业务持久化已验证。\n',
     '.gitignore': '.env\nartifacts/\nnode_modules/\n',
   }

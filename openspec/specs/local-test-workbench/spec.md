@@ -1,14 +1,23 @@
 # local-test-workbench Specification
 
 ## Purpose
-定义本机确定性 YAML 用例执行、逐步证据归档、结果判定和历史回看的基本行为；执行与设备控制保持明确所有权，证据不完整或业务验证未执行时不能被误报为完整通过。
+定义本机确定性 YAML 和 JSON 用例执行、逐步证据归档、结果判定和历史回看的基本行为；执行与设备控制保持明确所有权，证据不完整或业务验证未执行时不能被误报为完整通过。
 
 ## Requirements
 
+### Requirement: Case source formats
+工作台 SHALL 接受现有的双文档 YAML 用例和单对象 JSON 用例。JSON 的顶层字段沿用 YAML 流程头，步骤放入 steps 数组。两种输入使用同一执行计划、断言和目标检查。
+
+#### Scenario: JSON 用例与源码定位
+- **WHEN** 用户提交包含步骤的 JSON 用例
+- **THEN** 工作台按 JSON 原文记录步骤行号，并将用例证据保存为 flow.json
+- **AND** 非法 JSON、重复键和非数组 steps MUST 在设备操作前被拒绝
+
 ### Requirement: Native deterministic YAML execution
-工作台 SHALL 使用固定 AppClaw 原生解析器与执行器执行受支持的结构化叶子步骤；统一 YAML 上层允许类型参数、注册子流程、有界控制流和可信注册扩展，环境插值、未知命令或自然语言能力 MUST 在设备动作前拒绝。用例 MUST 包含至少一个明确断言，末尾 done 不得跳过剩余步骤。
+工作台 SHALL 使用固定 AppClaw 原生解析器与执行器执行受支持的结构化叶子步骤；YAML 和 JSON 共用的流程层允许类型参数、注册子流程、有界控制流和可信注册扩展，环境插值、未知命令或自然语言能力 MUST 在设备动作前拒绝。用例 MUST 包含至少一个明确断言，末尾 done 不得跳过剩余步骤。
 
 显式 recover 包装 SHALL 使用租约内确定性导航步骤和受控候选恢复；默认关闭，不允许任意自然语言步骤，具体权限与预算遵循 bounded-ai-recovery 规格。正常固定步骤不得调用模型。
+
 #### Scenario: Unsupported flow
 - **WHEN** 用户提交自然语言、未注册代码或不支持的步骤
 - **THEN** 返回可读校验错误，设备没有动作。
@@ -20,7 +29,7 @@
 - **THEN** Viewer 和历史保持可交互，取消有进度，旧 worker 不再发出后续动作，原有会话保留。
 
 ### Requirement: Durable evidence and scoped verdict
-系统 SHALL 保存 YAML、引擎版本、会话信息、步骤时序、原始截图与页面树以及 SHA-256。最终 pass MUST 要求所有步骤与声明断言通过、声明遮挡条件未命中、必需证据提交成功，并显示仅验证声明 UI 条件的范围。
+系统 SHALL 保存原始 YAML 或 JSON 用例、引擎版本、会话信息、步骤时序、原始截图与页面树以及 SHA-256。最终 pass MUST 要求所有步骤与声明断言通过、声明遮挡条件未命中、必需证据提交成功，并显示仅验证声明 UI 条件的范围。
 
 实际发生有限 AI 恢复的运行 MUST 保留原 failed step，只有原定断言、后续业务验证、清理及证据均通过才标 recovered；recovered 不属于 pass，不能隐藏原定位失败。
 #### Scenario: Missing or conflicting evidence

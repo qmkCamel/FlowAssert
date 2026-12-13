@@ -2,6 +2,7 @@ import { copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build } from 'tsdown';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
@@ -11,9 +12,13 @@ export async function buildSite(output = join(repo, 'dist/site')) {
   await rm(output, { recursive: true, force: true });
   await mkdir(join(output, 'assets'), { recursive: true });
   await mkdir(join(output, 'vendor'), { recursive: true });
-  for (const file of ['index.html', 'styles.css', 'app.js', 'copy.js', 'playground.js']) {
+  for (const file of ['index.html', 'styles.css', 'app.js', 'copy.js']) {
     await copyFile(join(repo, 'site', file), join(output, file));
   }
+  // Bundle only the browser Mock and shared source reader. YAML uses the local import map.
+  await build({ config: false, entry: { playground: join(repo, 'site/playground.js') },
+    outDir: output, clean: false, format: 'esm', fixedExtension: false, platform: 'browser',
+    deps: { neverBundle: ['yaml'] }, dts: false, logLevel: 'error' });
   // Publish only the reviewed media and browser YAML parser, never the repository.
   for (const file of ['cover.png', 'flowassert-introduction.zh-CN.mp4']) {
     await copyFile(join(media, file), join(output, 'assets', file));

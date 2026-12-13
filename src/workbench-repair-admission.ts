@@ -1,4 +1,4 @@
-import { parseAllDocuments } from 'yaml'
+import { parseFlowDocuments } from './flow-source.js'
 import { RepairError } from './workbench-repair-contracts.js'
 import { assertRepairPermission, repairRegistration } from './workbench-repair-project.js'
 import { sourceTapIndex, trustedMissingTap } from './workbench-repair-evidence.js'
@@ -70,7 +70,7 @@ function eligiblePostcondition(run: TestRun, tap: RunStep, flowId: string, proje
   const registration = project.repair?.navigation.find(item => item.flow === flowId && item.stepPath === `root/${index + 1}`)
   if (!registration?.page || !registration.allowedTarget) return false
   try {
-    const documents = parseAllDocuments(run.yaml)
+    const documents = parseFlowDocuments(run.yaml)
     if (documents.length !== 2 || documents.some(document => document.errors.length)) return false
     const steps = documents[1]!.toJS({ maxAliasCount: 0 }) as unknown[]
     const post = steps[Number(registration.postconditionPath.split('/')[1]) - 1]

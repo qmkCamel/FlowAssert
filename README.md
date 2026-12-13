@@ -6,7 +6,7 @@ English | [简体中文](README.zh-CN.md)
 
 [Website](https://qmkCamel.github.io/FlowAssert/?lang=en) · [Playground](https://qmkCamel.github.io/FlowAssert/?lang=en#playground) · [Quickstart](#quickstart) · [Documentation](https://github.com/qmkCamel/flowassert/blob/main/docs/README.md) · [MCP integration](docs/mcp-hosts.md) · [Contributing](https://github.com/qmkCamel/flowassert/blob/main/CONTRIBUTING.md)
 
-FlowAssert is a local automation test workbench for Android and iOS. Write readable YAML flows, watch them run, and inspect screenshots, assertion diagnostics, and run history in one place. Use the workbench on its own, or connect a coding agent through MCP or DeepSeek Harness.
+FlowAssert is a local automation test workbench for Android and iOS. Write flows in YAML or JSON, watch them run, and inspect screenshots, assertion diagnostics, and run history in one place. Use the workbench on its own, or connect a coding agent through MCP or DeepSeek Harness.
 
 > **Developer Preview · `0.1.0-alpha.2`.** Start from source. No FlowAssert release has been published, and the package is not on public npm. The source repository is public. The standalone workbench needs no model credentials or DeepSeek Harness.
 
@@ -18,7 +18,7 @@ FlowAssert is a local automation test workbench for Android and iOS. Write reada
 
 ## Why FlowAssert?
 
-- **Keep tests readable.** Version YAML flows for taps, swipes, waits, and explicit assertions. Fixed flows do not call a model at every step.
+- **Keep tests readable.** Version YAML or JSON flows for taps, swipes, waits, and explicit assertions. Fixed flows do not call a model at every step.
 - **See what happened.** Watch the device during execution and inspect retained step images, interface structure, logs, and assertion diagnostics afterward.
 - **Keep the history.** Save case revisions, compare linked runs, and revisit a failure after a rerun. A new result does not replace the original.
 - **Share reviewable results.** Export JSON or a reviewed offline HTML report, with explicit attachment selection and image masking.
@@ -46,7 +46,7 @@ If you manage Node yourself, install the versions above and run the same command
 ### 2. Run your first test
 
 1. In **Devices**, select **Mock device · demo** and choose **Start demo**. Leave the device screen untouched so its action count starts at zero.
-2. Open **Cases → New case** (`/#/cases/new`), load the Mock demo, and expand the YAML editor. Replace its contents with the five-step example below.
+2. Open **Cases → New case** (`/#/cases/new`), expand **Case source (YAML / JSON)** and select **Open case file**. Choose [demo.json](https://github.com/qmkCamel/flowassert/blob/main/examples/flows/demo.json) or [demo.yaml](https://github.com/qmkCamel/flowassert/blob/main/examples/flows/demo.yaml). Both run the same five steps.
 3. Confirm that the example contains only public demo content, save the case, run static validation, then confirm and start the run. Expect **Passed** with all five steps complete.
 4. Open a step to inspect its screenshot and assertion diagnostics. Refresh the page and reopen the result from run history.
 
@@ -65,7 +65,7 @@ appId: com.example.mobilemirror.mock
 - done
 ```
 
-This is the repository's [Mock flow](https://github.com/qmkCamel/flowassert/blob/main/examples/flows/demo.yaml); `platform: ios` does not require an iPhone. The compatibility workbench at `/#/legacy` can also run it.
+[Try JSON in the Playground](https://qmkCamel.github.io/FlowAssert/?lang=en&format=json#playground). In JSON, put `name`, `platform`, `appId` and a `steps` array in one object. Each step is a string such as `"launchApp"` or an object such as `{"tap":{"accessibilityId":"action-card"}}`. The Mock works without an iPhone, even with `platform` set to `ios`.
 
 ### 3. Inspect a failure and rerun
 

@@ -1,4 +1,5 @@
-import { isMap, isSeq, parseAllDocuments } from 'yaml'
+import { flowFormat, parseFlowDocuments } from './flow-source.js'
+import { isMap, isSeq } from 'yaml'
 import { normalizeScreenSource } from './screen-source-normalizer.js'
 import { selectorFields } from './workbench-selector-adapter.js'
 import { sha256, type WorkbenchStore } from './workbench-store.js'
@@ -25,7 +26,7 @@ export class WorkbenchRepair {
     const failed = source.steps.find(step => step.status === 'failed' && step.kind === 'tap')
     const stepIndex = failed ? sourceTapIndex(source, failed, true) : undefined
     if (!failed || stepIndex === undefined) return no('No eligible failed locator-only tap step; assertions remain unchanged')
-    const docs = parseAllDocuments(source.yaml)
+    const docs = parseFlowDocuments(source.yaml)
     if (docs.length !== 2 || docs.some(doc => doc.errors.length) || !isSeq(docs[1]!.contents)) return no('Source YAML cannot be edited safely')
     const item = docs[1]!.contents.items[stepIndex]
     if (!isMap(item) || item.items.length !== 1 || String(item.items[0]?.key?.toJSON()) !== 'tap' || !isMap(item.items[0]?.value)) return no('Failed step is not a simple tap locator')
@@ -59,8 +60,15 @@ export class WorkbenchRepair {
     const next = selectorFields(matches[0]!, platform)[key as 'id' | 'accessibilityId']
     if (!next || next === old || newTree.nodes.filter(node => selectorFields(node, platform)[key as 'id' | 'accessibilityId'] === next).length !== 1) return no('No unique replacement identity exists')
     if (newTree.nodes.some(node => selectorFields(node, platform)[key as 'id' | 'accessibilityId'] === old)) return no('Old locator still matches; failure may be a product defect')
-    docs[1]!.setIn([stepIndex, 'tap', key], next)
-    const yaml = `${docs[0]!.toString()}${docs[1]!.toString()}`
+    let yaml: string
+    if (flowFormat(source.yaml) === 'json') {
+      const range = target.items[0]?.value?.range
+      if (!range) return no('Source locator has no editable range')
+      yaml = source.yaml.slice(0, range[0]) + JSON.stringify(next) + source.yaml.slice(range[1])
+    } else {
+      docs[1]!.setIn([stepIndex, 'tap', key], next)
+      yaml = `${docs[0]!.toString()}${docs[1]!.toString()}`
+    }
     try { assertLocatorOnlyDiff(source.yaml, yaml, stepIndex) } catch { return no('Candidate changes more than one static locator field') }
     const sourcePlanDigest = source.comparison?.planDigest ?? sha256(source.yaml)
     const body = { status: 'candidate' as const, sourceRunId, baselineRunId: baselineId, sourcePlanDigest, sourceManifestSha256, baselineManifestSha256,

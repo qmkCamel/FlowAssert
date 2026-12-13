@@ -1,4 +1,5 @@
-import { LineCounter, parseAllDocuments, stringify, isSeq, isMap } from 'yaml'
+import { parseFlowDocuments } from './flow-source.js'
+import { LineCounter, stringify, isSeq, isMap } from 'yaml'
 import { z } from 'zod'
 import { parseElementSelector } from './workbench-engine-adapter.js'
 import { parseWorkbenchFlow, type WorkbenchFlow } from './workbench-flow.js'
@@ -62,8 +63,8 @@ function parameters(header: Header, values: Record<string,unknown>): Record<stri
 }
 function read(yaml: string) {
   if (Buffer.byteLength(yaml)>64*1024) throw new Error('Flow exceeds 64 KiB')
-  const counter = new LineCounter(), docs = parseAllDocuments(yaml,{lineCounter:counter})
-  if (docs.length!==2 || docs.some(d=>d.errors.length)) throw new Error('Use a YAML header, --- and steps')
+  const counter = new LineCounter(), docs = parseFlowDocuments(yaml,{lineCounter:counter})
+  if (docs.length!==2 || docs.some(d=>d.errors.length)) throw new Error('Use a YAML header, --- and steps, or a JSON object with a steps array')
   const header = headerSchema.parse(docs[0]!.toJS({maxAliasCount:0}))
   const steps: unknown = docs[1]!.toJS({maxAliasCount:0})
   if (!Array.isArray(steps)||!steps.length||steps.length>100) throw new Error('Use 1–100 steps per flow')

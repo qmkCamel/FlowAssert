@@ -334,14 +334,14 @@ export class WorkbenchStore {
     for (const entry of entries) {
       if (!entry.isFile()) continue
       const temporary = entry.name.match(/^\.evidence-([0-9a-f-]{36})--([a-z0-9-]+\.(png|xml|yaml|json|txt))\.tmp$/)
-      const final = /^(?:flow\.yaml|plan\.json|extension-\d+\.json|executor(?:-\d+)?\.txt|step-\d+\.(?:png|xml)|recovered-[0-9a-f-]{36}\.(?:png|xml|yaml|json|txt))$/.test(entry.name)
+      const final = /^(?:flow\.(?:yaml|json)|plan\.json|extension-\d+\.json|executor(?:-\d+)?\.txt|step-\d+\.(?:png|xml)|recovered-[0-9a-f-]{36}\.(?:png|xml|yaml|json|txt))$/.test(entry.name)
       if (!temporary && (!final || referenced.has(entry.name))) continue
       const name = temporary ? `recovered-${temporary[1]}.${temporary[3]}` : entry.name
       if (referenced.has(name)) continue
       const handle = await open(join(dir, entry.name), constants.O_RDONLY | constants.O_NOFOLLOW)
       let bytes: Buffer
       try { bytes = await handle.readFile() } finally { await handle.close() }
-      if (name === 'flow.yaml' && !run.yaml) run.yaml = bytes.toString('utf8')
+      if ((name === 'flow.yaml' || name === 'flow.json') && !run.yaml) run.yaml = bytes.toString('utf8')
       if (temporary) {
         try { await link(join(dir, entry.name), join(dir, name)) }
         catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error }

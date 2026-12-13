@@ -15,12 +15,18 @@ export function createAuthoring(root, navigate, accepted) {
   target.className = 'authoring-target'; wrapFields(target)
   root.append(target)
   const device = node('p'), devices = node('a', copy('前往设备 / Inspector', 'Open device / Inspector')); devices.href = '#/devices'; root.append(device, devices)
-  const sourceDetails = node('details'); sourceDetails.id = 'journey-source'; sourceDetails.append(node('summary', copy('原始 YAML（执行事实）', 'Source YAML (execution input)')))
-  const yaml = field(sourceDetails, 'YAML 源码', 'YAML source', 'journey-yaml', '', 'textarea'); yaml.rows = 12; yaml.spellcheck = false
+  const sourceDetails = node('details'); sourceDetails.id = 'journey-source'; sourceDetails.append(node('summary', copy('用例源码（YAML / JSON）', 'Case source (YAML / JSON)')))
+  const sourceActions = node('div', undefined, 'journey-actions')
+  const caseFile = node('input'); caseFile.type = 'file'; caseFile.accept = '.json,.yaml,.yml'; caseFile.id = 'journey-case-file'; caseFile.hidden = true
+  const openFile = button('打开用例文件', 'Open case file', () => caseFile.click(), 'journey-open-file')
+  const fileStatus = node('span'); fileStatus.setAttribute('role', 'status')
+  sourceActions.append(openFile, caseFile, fileStatus)
+  sourceDetails.append(sourceActions)
+  const yaml = field(sourceDetails, 'YAML / JSON 源码', 'YAML / JSON source', 'journey-yaml', '', 'textarea'); yaml.rows = 12; yaml.spellcheck = false
   root.append(sourceDetails)
   const params = field(root, '公开参数 JSON（不要填写凭据）', 'Public parameters JSON (no credentials)', 'journey-params', '{}')
   const tags = field(root, '标签（逗号分隔）', 'Tags (comma-separated)', 'journey-tags', '')
-  const publicData = node('input'); publicData.type = 'checkbox'; publicData.id = 'journey-public'; const publicLabel = node('label', copy('我确认 YAML 和参数仅含可持久化/导出的公开测试数据', 'I confirm YAML and parameters contain only public test data for saving/export')); publicLabel.prepend(publicData); root.append(publicLabel)
+  const publicData = node('input'); publicData.type = 'checkbox'; publicData.id = 'journey-public'; const publicLabel = node('label', copy('我确认用例和参数仅含可持久化/导出的公开测试数据', 'I confirm the case and parameters contain only public test data for saving/export')); publicLabel.prepend(publicData); root.append(publicLabel)
   const stepForm = node('section'), kind = field(stepForm, '步骤类型', 'Step type', 'journey-kind', '', 'select')
   for (const value of ['assertVisible', 'assertNotVisible', 'tap', 'type', 'waitUntil', 'waitUntilGone', 'launchApp', 'wait']) { const option = node('option', value); option.value = value; kind.append(option) }
   const selector = field(stepForm, '可见文本 / accessibilityId', 'Visible text / accessibilityId', 'journey-selector', '')
@@ -99,6 +105,27 @@ export function createAuthoring(root, navigate, accepted) {
   root.append(actions, videoLabel, videoStatus, videoRetry, videoDiscard, evidenceLabel, run, status, validationFacts, error, preview)
   document.addEventListener('journey:video', event => { videoState = event.detail.state; videoStatus.textContent = event.detail.text; videoRetry.hidden = videoDiscard.hidden = videoState !== 'failed'; controls() })
   root.append(button('载入 Mock 演示（替换需确认）', 'Load Mock example (review replacement)', async () => { if (await mayReplace()) await loadDraft(demo, {}, null) }, 'journey-demo'))
+  caseFile.onchange = async () => {
+    const file = caseFile.files[0]; caseFile.value = ''
+    if (!file || openFile.disabled) return
+    const revision = version
+    openFile.disabled = true
+    fileStatus.textContent = copy('正在读取用例…', 'Reading case…')
+    try {
+      if (file.size > 64 * 1024) throw new Error(copy('用例不能超过 64 KiB', 'Case exceeds 64 KiB'))
+      const text = await file.text()
+      const { header } = await api('/api/workbench/authoring/document', { yaml: text })
+      if (version !== revision || !await mayReplace() || version !== revision) {
+        fileStatus.textContent = copy('保留当前草稿', 'Kept the current draft')
+        return
+      }
+      publicData.checked = false
+      await loadDraft(text, {}, null, header)
+      fileStatus.textContent = copy('已打开为新草稿，请核对目标并校验。', 'Opened as a new draft. Review the target and validate.')
+    } catch {
+      fileStatus.textContent = copy('无法打开用例，原稿保留。请检查 YAML 或 JSON 格式和文件大小。', 'Could not open case. Check the YAML or JSON and file size. Your draft was kept.')
+    } finally { openFile.disabled = false }
+  }
   try { const old = localStorage.getItem('mobile-mirror.flow.v1'); if (old) root.append(button('恢复旧本机草稿为新用例', 'Restore legacy local draft as a new case', async () => { if (await mayReplace()) await loadDraft(old, {}, null) }, 'journey-restore')) } catch { /* optional storage */ }
   function snapshot() { return JSON.stringify({ yaml: yaml.value, params: params.value, name: name.value, platform: platform.value, appId: appId.value, tags: tags.value }) }
   function dirty() { return snapshot() !== savedText && Boolean(yaml.value.trim()) }
@@ -157,10 +184,14 @@ export function createAuthoring(root, navigate, accepted) {
     const choice = await choose(copy('当前草稿尚未保存', 'Unsaved draft'), [['save', '保存后继续', 'Save and continue'], ['discard', '放弃修改', 'Discard changes'], ['cancel', '取消', 'Cancel']])
     return choice === 'discard' || choice === 'save' && await saveDraft(false)
   }
-  async function loadDraft(text, publicParams, origin) {
+  async function loadDraft(text, publicParams, origin, knownHeader) {
     yaml.value = text; params.value = JSON.stringify(publicParams); identity = origin; tags.value = origin?.tags.join(',') ?? ''; changed()
     const revision = version
-    try { const description = await api('/api/workbench/authoring/document', { yaml: text }); if (version !== revision) return; name.value = description.header.name ?? ''; platform.value = description.header.platform ?? 'ios'; appId.value = description.header.appId ?? '' } catch { /* retain arbitrary legacy text */ }
+    try {
+      const header = knownHeader ?? (await api('/api/workbench/authoring/document', { yaml: text })).header
+      if (version !== revision) return
+      name.value = header.name ?? ''; platform.value = header.platform ?? 'ios'; appId.value = header.appId ?? ''
+    } catch { /* retain arbitrary legacy text */ }
     if (version !== revision) return
     savedText = origin ? snapshot() : ''; void describe(); controls()
   }
@@ -200,7 +231,7 @@ export function createAuthoring(root, navigate, accepted) {
 function projectTar(files) {
   const chunks = [], encoder = new TextEncoder()
   for (const [name, content] of Object.entries(files)) {
-    if (!['flows/acceptance.yaml', 'mobile-mirror.project.json', 'README.md', '.gitignore'].includes(name)) throw new Error('Unexpected export path')
+    if (!['flows/acceptance.yaml', 'flows/acceptance.json', 'mobile-mirror.project.json', 'README.md', '.gitignore'].includes(name)) throw new Error('Unexpected export path')
     const bytes = encoder.encode(content), header = new Uint8Array(512), write = (offset, text) => header.set(encoder.encode(text), offset)
     write(0, name); write(100, '0000644\0'); write(108, '0000000\0'); write(116, '0000000\0'); write(124, bytes.length.toString(8).padStart(11, '0') + '\0'); write(136, '00000000000\0'); header.fill(32, 148, 156); header[156] = 48; write(257, 'ustar\0'); write(263, '00'); write(148, header.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, '0') + '\0 ')
     chunks.push(header, bytes, new Uint8Array((512 - bytes.length % 512) % 512))

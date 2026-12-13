@@ -71,7 +71,8 @@ for key, rel in sources.items():
             (dest / name).write_bytes(blob)
             if name.endswith('.xml'):
                 step['xml'] = blob.decode('utf-8')
-    for name in ['manifest.json', 'flow.yaml']:
+    flow_name = 'flow.json' if any(f['name'] == 'flow.json' for f in manifest.get('evidence', [])) else 'flow.yaml'
+    for name in ['manifest.json', flow_name]:
         shutil.copy2(src / name, dest / name)
     data[key] = manifest
 (out / 'cases.js').write_text('window.physicalCases = ' + json.dumps(data, ensure_ascii=False) + ';\n')

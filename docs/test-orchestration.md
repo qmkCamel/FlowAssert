@@ -10,7 +10,7 @@
 MOBILE_MIRROR_TEST_PROJECT="$PWD/examples/test-project/project.json" pnpm dev
 ```
 
-连接演示设备后进入“测试工作台”，选择套件并点击“运行套件”。示例两行数据分别走真假分支，结果按 case 和 attempt 展示；每一步可以展开 PNG/XML。公开参数栏为 JSON，传入参数必须由流程声明。普通粘贴 YAML 无需项目文件；子流程、代码扩展及套件通过宿主项目登记，浏览器不能提交任意本机路径。
+连接演示设备后进入“测试工作台”，选择套件并点击“运行套件”。示例两行数据分别走真假分支，结果按 case 和 attempt 展示；每一步可以展开 PNG/XML。公开参数栏为 JSON，传入参数必须由流程声明。粘贴独立的 YAML 或 JSON 用例无需项目文件，项目的 `flows` 也可指向 `.json` 文件；子流程、代码扩展及套件通过宿主项目登记，浏览器不能提交任意本机路径。
 
 命令行连接已经运行的 Viewer，端口使用实际地址：
 
@@ -72,7 +72,7 @@ params:
 }
 ```
 
-`input/output` 是受限 JSON schema：type、properties、required、items、enum，object 拒绝未声明字段。不支持任意 JSON Schema 特性。API 凭据从注册的宿主环境变量单独注入；不把密码写在 YAML。stdout/stderr 不转发到报告，发布结果校验并拒绝包含已知凭据值的输出；不能承诺恶意可信代码无法泄漏主机数据。
+`input/output` 是受限 JSON schema：type、properties、required、items、enum，object 拒绝未声明字段。不支持任意 JSON Schema 特性。API 凭据从注册的宿主环境变量单独注入；不把密码写入用例。stdout/stderr 不转发到报告，发布结果校验并拒绝包含已知凭据值的输出；不能承诺恶意可信代码无法泄漏主机数据。
 
 ```js
 // verify-count.mjs：URL 必须是自己的授权测试接口。

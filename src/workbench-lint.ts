@@ -1,17 +1,20 @@
-import { LineCounter, isMap, isSeq, parseAllDocuments, type Node } from 'yaml'
+import { flowFormat, parseFlowDocuments } from './flow-source.js'
+import { LineCounter, isMap, isSeq, type Node } from 'yaml'
 import { ZodError } from 'zod'
 
 export interface WorkbenchLintIssue { severity: 'advice'; code: 'text-selector' | 'class-selector' | 'fixed-wait' | 'coordinate-selector'; line: number; message: string }
-export interface WorkbenchLintBlocker { severity: 'error'; code: 'yaml-syntax' | 'yaml-structure'; line: number; message: string }
+export interface WorkbenchLintBlocker { severity: 'error'; code: 'yaml-syntax' | 'yaml-structure' | 'json-syntax' | 'json-structure'; line: number; message: string }
 
-/** YAML errors are blocking and intentionally separate from maintenance advice. */
+/** Syntax errors are blocking and intentionally separate from maintenance advice. */
 export function lintWorkbenchSyntax(source: string): WorkbenchLintBlocker[] {
-  if (Buffer.byteLength(source) > 64 * 1024) return [{ severity: 'error', code: 'yaml-structure', line: 1, message: 'Flow exceeds 64 KiB' }]
+  const format = flowFormat(source)
+  if (Buffer.byteLength(source) > 64 * 1024) return [{ severity: 'error', code: `${format}-structure`, line: 1, message: 'Flow exceeds 64 KiB' }]
   const counter = new LineCounter()
-  const docs = parseAllDocuments(source, { lineCounter: counter })
+  const docs = parseFlowDocuments(source, { lineCounter: counter })
   const errors = docs.flatMap(doc => doc.errors).slice(0, 20)
-  if (errors.length) return errors.map(error => ({ severity: 'error', code: 'yaml-syntax', line: counter.linePos(error.pos[0]).line,
+  if (errors.length) return errors.map(error => ({ severity: 'error', code: `${format}-syntax`, line: counter.linePos(error.pos[0]).line,
     message: error.message.split('\n')[0]!.slice(0, 240) }))
+  if (format === 'json' && docs.length !== 2) return [{ severity: 'error', code: 'json-structure', line: 1, message: 'Use a JSON object with name, platform, appId and a steps array' }]
   if (docs.length !== 2) return [{ severity: 'error', code: 'yaml-structure', line: 1, message: 'Use a YAML header, --- and steps' }]
   if (!isMap(docs[0]!.contents) || !isSeq(docs[1]!.contents)) return [{ severity: 'error', code: 'yaml-structure', line: 1, message: 'Use a mapping header and a sequence of steps' }]
   return []
@@ -24,7 +27,7 @@ export function validationErrorLine(source: string, error: unknown): number | nu
   const path = error.issues[0]?.path
   if (!path?.length) return null
   const counter = new LineCounter()
-  const docs = parseAllDocuments(source, { lineCounter: counter })
+  const docs = parseFlowDocuments(source, { lineCounter: counter })
   let node: Node | null | undefined = docs[0]?.contents as Node | null | undefined
   for (const segment of path) {
     if (isMap(node)) node = node.items.find(item => String((item.key as Node | null)?.toJSON()) === String(segment))?.value as Node | null | undefined
@@ -38,7 +41,7 @@ export function validationErrorLine(source: string, error: unknown): number | nu
 export function lintWorkbenchFlow(source: string): WorkbenchLintIssue[] {
   if (Buffer.byteLength(source) > 64 * 1024) return []
   const counter = new LineCounter()
-  const docs = parseAllDocuments(source, { lineCounter: counter })
+  const docs = parseFlowDocuments(source, { lineCounter: counter })
   if (docs.length !== 2 || docs.some(doc => doc.errors.length)) return []
   const issues: WorkbenchLintIssue[] = []
   const position = (node: Node | null | undefined) => node?.range ? counter.linePos(node.range[0]).line : 0

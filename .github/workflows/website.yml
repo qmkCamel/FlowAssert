@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'site/**'
+      - 'src/flow-source.ts'
+      - 'examples/flows/demo.json'
       - 'scripts/site/**'
       - 'tests/public-site.test.js'
       - 'tests/e2e/public-site.spec.js'
@@ -15,6 +17,8 @@ on:
   pull_request:
     paths:
       - 'site/**'
+      - 'src/flow-source.ts'
+      - 'examples/flows/demo.json'
       - 'scripts/site/**'
       - 'tests/public-site.test.js'
       - 'tests/e2e/public-site.spec.js'

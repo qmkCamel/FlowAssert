@@ -41,6 +41,79 @@ test('runs editable YAML, exposes failure evidence and retains the earlier succe
   expect(errors).toEqual([]);
 });
 
+test('converts and downloads a JSON case, loads a file and retains the last result on errors', async ({ page }) => {
+  const editor = page.locator('#flow-source');
+  const json = page.locator('[data-format=json]');
+  const yaml = page.locator('[data-format=yaml]');
+  const original = '# Keep this comment\n' + examples.pass;
+  await editor.fill(original);
+  await json.click();
+  expect(JSON.parse(await editor.inputValue()).steps).toHaveLength(5);
+  await yaml.click();
+  await expect(editor).toHaveValue(original);
+  await json.click();
+  await page.locator('[data-example=fail]').click();
+  const failedCase = await editor.inputValue();
+  await page.locator('#run-flow').click();
+  await expect(page.locator('#run-flow')).toBeDisabled();
+  await yaml.click();
+  await expect(yaml).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#run-status')).toHaveText('Failed');
+  await page.locator('#rerun').click();
+  await expect(editor).toHaveValue(failedCase);
+  await expect(json).toHaveAttribute('aria-pressed', 'true');
+
+  const file = page.locator('#case-file');
+  await file.setInputFiles('examples/flows/demo.json');
+  const demo = await readFile('examples/flows/demo.json', 'utf8');
+  await expect(editor).toHaveValue(demo);
+  const pending = page.waitForEvent('download');
+  await page.locator('#download-case').click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe('flowassert-case.json');
+  expect(await readFile(await download.path(), 'utf8')).toBe(demo);
+  await page.locator('#run-flow').click();
+  await expect(page.locator('#run-status')).toHaveText('Passed');
+  await page.locator('.playground-window').screenshot({ path: 'artifacts/runtime/json-cases-2026-12-13/playground-json.png' });
+  await file.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"steps":[],}') });
+  await expect(page.locator('#playground-error')).toContainText('Invalid JSON');
+  await expect(editor).toHaveValue(demo);
+  await yaml.click();
+  await editor.fill('{"steps":[}');
+  await expect(json).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#run-flow').click();
+  await expect(page.locator('#playground-error')).toContainText('Invalid JSON');
+  await expect(page.locator('#result-badge')).toHaveText('Passed');
+  await expect(page.locator('#history-list button')).toHaveCount(2);
+});
+
+test('opens the JSON case link and protects edits while a slow file read is pending', async ({ page }) => {
+  await page.goto(url + '?lang=zh&format=json#playground');
+  const editor = page.locator('#flow-source');
+  const open = page.locator('#open-case');
+  const sample = JSON.parse(await editor.inputValue());
+  expect(sample.steps).toHaveLength(5);
+  await page.evaluate(() => {
+    const read = File.prototype.text;
+    File.prototype.text = function () {
+      return new Promise(resolve => { window.resumeFileRead = () => resolve(read.call(this)); });
+    };
+  });
+  await page.locator('#case-file').setInputFiles('examples/flows/demo.json');
+  await expect(open).toBeDisabled();
+  await expect(open).toContainText('正在打开');
+  const edited = JSON.stringify({ ...sample, name: 'private-edits-stay-local' });
+  await editor.fill(edited);
+  await page.locator('#language').click();
+  await expect(open).toContainText('Opening');
+  await page.evaluate(() => window.resumeFileRead());
+  await expect(open).toBeEnabled();
+  await expect(editor).toHaveValue(edited);
+  expect(page.url()).toBe(url + '?lang=en&format=json#playground');
+  await page.locator('[data-format=yaml]').click();
+  expect(page.url()).toBe(url + '?lang=en#playground');
+});
+
 test('preserves results after invalid input, exports provenance and keeps unsafe strings as text', async ({ page }) => {
   const unsafe = '<img src=x onerror=alert(1)>';
   await page.locator('#flow-source').fill(examples.pass.replace('Tap and verify', unsafe));
@@ -111,6 +184,7 @@ test('keeps both languages, media and playground usable at desktop and narrow wi
   await page.screenshot({ path: 'artifacts/runtime/pages-2026-10-28/site-zh-desktop.png', fullPage: true });
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 844 });
+    if (width === 320) await page.locator('[data-format=json]').click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await expect(page.locator('#flow-source')).toBeVisible();
     await page.locator('#run-flow').click();

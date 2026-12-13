@@ -2,11 +2,42 @@ import { describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { examples, parseFlow, applyStep, executeFlow } from '../site/playground.js';
+import { examples, parseFlow, applyStep, executeFlow, convertFlow } from '../site/playground.js';
 import { copy } from '../site/copy.js';
 import { buildSite } from '../scripts/site/build.mjs';
 
 describe('public browser Mock', () => {
+  it('runs the shared JSON case and keeps its original text when an assertion fails', async () => {
+    const source = await readFile(new URL('../examples/flows/demo.json', import.meta.url), 'utf8');
+    const plan = parseFlow(source);
+    expect(plan.steps).toEqual(parseFlow(examples.pass).steps);
+    const edited = source.replace('1 actions received', '2 actions received');
+    const result = await executeFlow(parseFlow(edited), { delay: 0 });
+    expect(result).toMatchObject({ format: 'json', source: edited, status: 'failed', count: 1 });
+    expect(result.steps[3]).toMatchObject({ status: 'failed', expected: '2 actions received' });
+    expect(result.steps[4].status).toBe('skipped');
+  });
+  it('round trips both formats without changing literal text or commands', () => {
+    for (const source of [...Object.values(examples), 'name: "中文 # 1"\nplatform: ios\n---\n- assertNotVisible: {text: "false"}\n']) {
+      const json = convertFlow(source, 'json');
+      expect(JSON.parse(json).steps).toBeInstanceOf(Array);
+      expect(parseFlow(convertFlow(json, 'yaml')).steps).toEqual(parseFlow(source).steps);
+    }
+    expect(parseFlow('{name: A, platform: ios}\n---\n- done').format).toBe('yaml');
+  });
+  it.each([
+    ['trailing comma', '{"name":"A","platform":"ios","steps":["done",]}', 'json'],
+    ['duplicate key', '{"name":"A","platform":"ios","steps":[],"steps":["done"]}', 'json'],
+    ['escaped duplicate', String.raw`{"name":"A","platform":"ios","steps":[{"assertVisible":{"text":"X","\u0074ext":"Y"}}]}`, 'json'],
+    ['missing list', '{"name":"A","platform":"ios"}', 'jsonShape'],
+    ['run result', '{"name":"A","platform":"ios","status":"passed","steps":["done"]}', 'header'],
+    ['other app', '{"name":"A","platform":"ios","appId":"other.app","steps":["done"]}', 'header'],
+    ['invalid argument', '{"name":"A","platform":"ios","steps":[{"tap":{"id":"x"}}]}', 'command'],
+    ['steps after done', '{"name":"A","platform":"ios","steps":["done","launchApp"]}', 'done'],
+    ['too many steps', JSON.stringify({ name: 'A', platform: 'ios', steps: Array(41).fill('launchApp') }), 'steps'],
+  ])('rejects JSON with %s', (_, source, code) => {
+    expect(() => parseFlow(source)).toThrow(expect.objectContaining({ code }));
+  });
   it('executes edited YAML and retains a failure with unexecuted following steps', async () => {
     const passed = await executeFlow(parseFlow(examples.pass), { delay: 0 });
     const failed = await executeFlow(parseFlow(examples.fail), { delay: 0 });

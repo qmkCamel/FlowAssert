@@ -1,4 +1,4 @@
-import { parseAllDocuments } from 'yaml'
+import { parseFlowDocuments } from './flow-source.js'
 import { factDigest, sourceStepSchema, stepDigest, tapFactSchema } from './workbench-tap-facts.js'
 import type { EvidenceFile, RunStep, TestRun } from './workbench-domain.js'
 import type { WorkbenchStore } from './workbench-store.js'
@@ -10,7 +10,7 @@ export function sourceTapIndex(run: TestRun, step: RunStep, allowLegacy = false)
   const source = parsed.data
   if (!source.topLevel || !source.static || source.documentSha256 !== factDigest(run.yaml) || !/^root\/[1-9]\d*$/.test(source.path)) return undefined
   try {
-    const docs = parseAllDocuments(run.yaml), index = Number(source.path.split('/')[1]) - 1
+    const docs = parseFlowDocuments(run.yaml), index = Number(source.path.split('/')[1]) - 1
     if (docs.length !== 2 || docs.some(doc => doc.errors.length)) return undefined
     const steps: unknown = docs[1]!.toJS({ maxAliasCount: 0 })
     if (!Array.isArray(steps) || index >= steps.length || stepDigest(steps[index]) !== source.stepSha256) return undefined
@@ -38,7 +38,7 @@ export async function trustedMissingTap(store: WorkbenchStore, run: TestRun, ste
     if (stepDigest(JSON.parse((await store.readEvidence(run.id, receipt)).toString())) !== stepDigest(fact)
       || stepDigest(JSON.parse((await store.readEvidence(run.id, resolution)).toString())) !== stepDigest(fact.resolution)) return undefined
     await store.readEvidence(run.id, observation)
-    const steps = parseAllDocuments(run.yaml)[1]!.toJS({ maxAliasCount: 0 }) as { tap?: unknown }[]
+    const steps = parseFlowDocuments(run.yaml)[1]!.toJS({ maxAliasCount: 0 }) as { tap?: unknown }[]
     if (stepDigest(steps[sourceTapIndex(run, step)!]?.tap) !== fact.resolution.selectorSha256) return undefined
   } catch { return undefined }
   return observation

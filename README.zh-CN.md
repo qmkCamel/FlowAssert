@@ -6,7 +6,7 @@
 
 [产品网站](https://qmkCamel.github.io/FlowAssert/?lang=zh) · [Playground](https://qmkCamel.github.io/FlowAssert/?lang=zh#playground) · [快速开始](#快速开始) · [文档索引](https://github.com/qmkCamel/flowassert/blob/main/docs/README.md) · [MCP 接入](docs/mcp-hosts.md) · [参与贡献](https://github.com/qmkCamel/flowassert/blob/main/CONTRIBUTING.md)
 
-FlowAssert 是面向 Android 和 iOS 的本机自动化测试工作台。用可读 YAML 编写流程，实时观看执行，在同一个界面查看截图、断言诊断和运行历史。你可以独立使用工作台，也可以通过 MCP 或 DeepSeek Harness 接入编程 Agent。
+FlowAssert 是面向 Android 和 iOS 的本机自动化测试工作台。用 YAML 或 JSON 编写流程，实时观看执行，在同一个界面查看截图、断言诊断和运行历史。你可以独立使用工作台，也可以通过 MCP 或 DeepSeek Harness 接入编程 Agent。
 
 > **开发者预览 · `0.1.0-alpha.2`。** 请从源码启动。FlowAssert 尚未发布安装包，也未发布到公共 npm。源码仓库已公开。独立工作台无需模型凭据或 DeepSeek Harness。
 
@@ -18,7 +18,7 @@ FlowAssert 是面向 Android 和 iOS 的本机自动化测试工作台。用可�
 
 ## 为什么使用 FlowAssert？
 
-- **用例可读。** 用版本化 YAML 描述点击、滑动、等待和明确的断言，固定流程无需每步调用模型。
+- **用例可读。** 用 YAML 或 JSON 描述点击、滑动、等待和明确的断言，固定流程无需每步调用模型。
 - **过程可查。** 运行时观看设备画面，结束后逐步检查截图、界面结构、日志和断言诊断。
 - **历史保留。** 保存用例修订、比较关联运行，复跑后仍可回看原始失败，新结果不会覆盖旧记录。
 - **报告可分享。** 导出 JSON 或经过审查的离线 HTML 报告，明确选择附件并遮蔽图片中的敏感区域。
@@ -46,7 +46,7 @@ mise exec -- pnpm dev
 ### 2. 运行第一个测试
 
 1. 在「设备 / Devices」选择 **Mock device · demo**，点击 **Start demo**。先不要操作设备画面，保持动作计数为零。
-2. 进入「用例 → 新建用例」（`/#/cases/new`），载入 Mock 演示并展开 YAML 编辑器，用下面的五步示例替换内容。
+2. 进入「用例 → 新建用例」（`/#/cases/new`），展开「用例源码（YAML / JSON）」，点击「打开用例文件」，选择 [demo.json](https://github.com/qmkCamel/flowassert/blob/main/examples/flows/demo.json) 或 [demo.yaml](https://github.com/qmkCamel/flowassert/blob/main/examples/flows/demo.yaml)。两个文件执行下面相同的五步。
 3. 确认示例仅包含公开演示内容，保存用例，执行静态校验，确认并启动本次运行。预期五步完成，结果为「通过 / Passed」。
 4. 展开任一步查看截图和断言诊断。刷新页面后，从运行历史重新打开结果。
 
@@ -65,7 +65,7 @@ appId: com.example.mobilemirror.mock
 - done
 ```
 
-这是仓库中的 [Mock 示例](https://github.com/qmkCamel/flowassert/blob/main/examples/flows/demo.yaml)，`platform: ios` 不要求连接 iPhone。高级兼容工作台 `/#/legacy` 也可以运行它。
+[在线试跑 JSON](https://qmkCamel.github.io/FlowAssert/?lang=zh&format=json#playground)。JSON 用例把 `name`、`platform`、`appId` 和 `steps` 数组放在同一个对象中。无参数步骤写成 `"launchApp"`，带参数的步骤写成 `{"tap":{"accessibilityId":"action-card"}}`。使用 Mock 时，即使 `platform` 是 `ios` 也无需连接 iPhone。
 
 ### 3. 查看失败，再次验证
 

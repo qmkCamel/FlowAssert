@@ -643,9 +643,43 @@ p {
   margin-left:6px;
 }
 
-.file-tag {
-  letter-spacing:0;
-  color:#8b9bb6;
+.formats {
+  display:flex;
+  padding:2px;
+  background:#080d17;
+  border:1px solid var(--line);
+  border-radius:8px;
+}
+
+.formats button {
+  color:#a5b3ca;
+  background:transparent;
+  border:1px solid transparent;
+  border-radius:5px;
+  padding:6px 10px;
+  font:600 11px ui-monospace,monospace;
+}
+
+.formats button[aria-pressed=true] {
+  color:#e1e6ff;
+  background:#273255;
+  border-color:#7184ff40;
+}
+
+.case-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px 18px;
+  padding:0 18px 12px;
+}
+
+.case-actions .text-button {
+  font-size:11px;
+  padding:4px 0;
+}
+
+.case-actions .text-button:hover,.formats button:hover {
+  color:white;
 }
 
 .examples {
@@ -1050,7 +1084,7 @@ p {
   padding:14px;
   color:#ffacb9;
   font-size:12px;
-  margin:15px 0 0;
+  margin:12px 14px 0;
 }
 
 .film-frame {

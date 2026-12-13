@@ -9,6 +9,11 @@ Provide a local, reviewed journey from editable mobile test expectations to immu
 ### Requirement: Explicit first-test journey
 The Viewer SHALL provide target selection, editable steps and expectations, revision-bound validation, and explicit execution consent as a continuous journey. Draft creation, inspection, validation and export MUST NOT execute device mutations. Missing assertions SHALL be labelled as an action-only flow rather than a verified test.
 
+#### Scenario: Open a local case file
+- **WHEN** a user opens a YAML or JSON case file
+- **THEN** the Viewer SHALL load its source and target as a new draft, with fresh consent required before saving or running
+- **AND** invalid files, cancelled replacement or edits made during loading SHALL preserve the current draft
+
 #### Scenario: Device is not ready
 - **WHEN** a user creates a draft without a connected compatible device
 - **THEN** the draft can be retained but execution is unavailable with a specific explanation and device navigation
@@ -18,7 +23,7 @@ The Viewer SHALL provide target selection, editable steps and expectations, revi
 - **THEN** saving remains possible but the journey states that no result assertion exists and does not count it as a verified first test
 
 ### Requirement: Lossless reviewed Inspector handoff
-The Viewer SHALL explicitly append an Inspector draft or create a new case, confirm replacement of nonempty work, and invalidate previous validation. Visual editing SHALL preserve unsupported YAML nodes and original content; unsupported edits MUST use source mode rather than silently dropping semantics. Stale, ambiguous or sensitive selections MUST NOT acquire coordinate fallbacks.
+The Viewer SHALL explicitly append an Inspector draft or create a new case, confirm replacement of nonempty work, and invalidate previous validation. Visual editing SHALL preserve unsupported YAML or JSON nodes and original content; unsupported edits MUST use source mode rather than silently dropping semantics. Stale, ambiguous or sensitive selections MUST NOT acquire coordinate fallbacks.
 
 #### Scenario: Existing unsaved work
 - **WHEN** a user transfers an Inspector draft into a nonempty editor
@@ -29,7 +34,7 @@ The Viewer SHALL explicitly append an Inspector draft or create a new case, conf
 - **THEN** its content is preserved and shown through a read-only card or source editor, not reduced to the supported subset
 
 ### Requirement: Validation bound to exact inputs
-Authoring validation SHALL bind YAML, parameters, project digest, compiler version and selected target to a runtime-local receipt expiring after ten minutes. Authoring execution MUST recheck this binding, require local-evidence consent and use durable idempotent acceptance through the existing execution owner. Older non-authoring run APIs SHALL retain their contracts.
+Authoring validation SHALL bind the exact YAML or JSON source, parameters, project digest, compiler version and selected target to a runtime-local receipt expiring after ten minutes. Authoring execution MUST recheck this binding, require local-evidence consent and use durable idempotent acceptance through the existing execution owner. Older non-authoring run APIs SHALL retain their contracts.
 
 #### Scenario: Edit while validating
 - **WHEN** an old validation completes after the draft, parameters or target changed
