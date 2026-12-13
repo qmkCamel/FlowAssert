@@ -34,6 +34,7 @@ export class WorkbenchStore {
   #owner: StoreOwner | null = null
   #closed = false
   #gate: Promise<void> = Promise.resolve()
+  #manifestWrites = new Map<string, Promise<void>>()
   #readLeases = new Map<string, Map<string, EvidenceReadLease>>()
   #admission: WorkbenchStorageAdmission
   constructor(readonly root: string, availableBytes?: (root: string) => Promise<number>,
@@ -154,6 +155,12 @@ export class WorkbenchStore {
     validRunId(run.id)
     if (isWebRun(run)) validateWebRun(run)
     else { syncRunVerification(run); validateProductContractForWrite(run) }
+    const writing = this.#writeManifest(run)
+    this.#manifestWrites.set(run.id, writing)
+    try { await writing }
+    finally { if (this.#manifestWrites.get(run.id) === writing) this.#manifestWrites.delete(run.id) }
+  }
+  async #writeManifest(run: WorkbenchRun): Promise<void> {
     const dir = join(this.root, run.id)
     await mkdir(dir, { recursive: true, mode: 0o700 })
     await requireDirectory(dir)
@@ -237,7 +244,15 @@ export class WorkbenchStore {
     const directory = await requireDirectory(join(this.root, id))
     let webRecord = false
     try {
-      const handle = await open(join(this.root, id, 'manifest.json'), constants.O_RDONLY | constants.O_NOFOLLOW)
+      const writing = this.#manifestWrites.get(id)
+      const readManifest = () => open(join(this.root, id, 'manifest.json'), constants.O_RDONLY | constants.O_NOFOLLOW)
+      const handle = await readManifest().catch(async (error: NodeJS.ErrnoException) => {
+        // The directory becomes visible before the first atomic rename. Do not
+        // tell a polling recorder the run finished in that publication window.
+        if (error.code !== 'ENOENT' || !writing) throw error
+        await writing
+        return readManifest()
+      })
       let text: string
       try {
         if (maxManifestBytes !== undefined && (await handle.stat()).size > maxManifestBytes) throw new Error('report-manifest-budget: at most 8 MiB per record')

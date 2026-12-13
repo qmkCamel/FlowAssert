@@ -10,6 +10,13 @@ import { resolveMirrorConfig } from '../src/mcp-config.js'
 
 const MIB = 1024 * 1024
 
+function runningFixture(id: string): TestRun {
+  return { schemaVersion: 1, id, name: 'new', yaml: '', engine: 'fixture', phase: 'running',
+    startedAt: '2026-09-26T00:00:00Z', sessionId: 'fixture', deviceName: 'fixture', platform: 'ios', provider: 'mock',
+    verificationScope: 'declared-ui-assertions', visualVerification: 'not-performed', businessVerification: 'not-performed',
+    steps: [], evidence: [], cleanup: 'pending' }
+}
+
 describe('store evidence admission', () => {
   it('serializes reservations, preserves the safety margin, and releases only at terminal completion', async () => {
     const root = await mkdtemp(join(tmpdir(), 'mirror-capacity-'))
@@ -75,6 +82,28 @@ describe('store evidence admission', () => {
     } finally { await workbench.close(); await mirror.dispose(); await rm(root, { recursive: true, force: true }) }
   })
 
+  it('does not report a finished run while its initial manifest is being published', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'mirror-manifest-'))
+    const written = Promise.withResolvers<void>(), publish = Promise.withResolvers<void>()
+    const store = new WorkbenchStore(root, undefined, async point => {
+      if (point === 'manifest:after-write') { written.resolve(); await publish.promise }
+    })
+    const id = '00000000-0000-4000-8000-000000000001'
+    const orphan = '00000000-0000-4000-8000-000000000002'
+    try {
+      await store.init()
+      await store.put(orphan, 'flow.yaml', 'no manifest', 'text/yaml')
+      const saving = store.save(runningFixture(id))
+      await written.promise
+      const reading = store.getRecord(id)
+      // Unrelated, genuinely broken records remain readable during publication.
+      expect(await store.get(orphan)).toMatchObject({ recovery: { reason: 'Manifest unavailable' } })
+      publish.resolve()
+      await saving
+      expect(await reading).toMatchObject({ id, phase: 'running' })
+    } finally { publish.resolve(); await store.close(); await rm(root, { recursive: true, force: true }) }
+  })
+
   it.each(['manifest:before-write', 'manifest:after-write', 'manifest:after-rename',
     'evidence:before-write', 'evidence:after-write', 'evidence:after-link'])(
     'keeps earlier evidence readable after injected ENOSPC at %s', async phase => {
@@ -96,11 +125,7 @@ describe('store evidence admission', () => {
         armed = true
         if (phase.startsWith('evidence:')) await expect(store.put(nextId, 'flow.yaml', 'new evidence', 'text/yaml')).rejects.toMatchObject({ code: 'ENOSPC' })
         else {
-          const run: TestRun = { schemaVersion: 1, id: nextId, name: 'new', yaml: '', engine: 'fixture', phase: 'running',
-            startedAt: '2026-09-26T00:00:00Z', sessionId: 'fixture', deviceName: 'fixture', platform: 'ios', provider: 'mock',
-            verificationScope: 'declared-ui-assertions', visualVerification: 'not-performed', businessVerification: 'not-performed',
-            steps: [], evidence: [], cleanup: 'pending' }
-          await expect(store.save(run)).rejects.toMatchObject({ code: 'ENOSPC' })
+          await expect(store.save(runningFixture(nextId))).rejects.toMatchObject({ code: 'ENOSPC' })
           expect((await store.get(nextId)).verdict).not.toBe('pass')
         }
         expect((await store.readEvidence(priorId, prior)).toString()).toBe('old intact evidence')
