@@ -12,7 +12,7 @@ overrides:
   # config-default, XML, image and clean-package regression checks.
   '@appclaw/core@2.7.0>zod': '4.6.6'
   '@appclaw/core@2.7.0>sharp': '0.35.5'
-  '@appclaw/core@2.7.0>fast-xml-parser': '5.7.0'
+  '@appclaw/core@2.7.0>fast-xml-parser': '5.12.1'
   '@modelcontextprotocol/sdk@>=1.22.0 <1.32.0': '1.32.0'
   'zod@>=4.0.0 <4.6.6': '4.6.6'
   # GHSA-xjj6-f33q-929c / GHSA-4qv8-2p9j-2685: Keep the AI SDK HTTP client above the affected 6.x range.
